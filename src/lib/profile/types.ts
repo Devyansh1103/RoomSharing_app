@@ -38,7 +38,7 @@ export interface OwnerPhoto {
 }
 
 export interface CompletionItem {
-  id: "basics" | "bio" | "interests" | "photo" | "prompts";
+  id: "basics" | "bio" | "interests" | "photo" | "prompts" | "lifestyle";
   label: string;
   done: boolean;
 }
@@ -63,6 +63,10 @@ export interface OwnerProfile {
   /** Send back on PATCH; a mismatch means the profile changed elsewhere (409). */
   version: number;
   completion: ProfileCompletionResult;
+  /** Whether lifestyle answers have been saved (Phase 4). */
+  hasLifestyle: boolean;
+  /** Tags of lifestyle answers marked "On my profile" (shown only while Discoverable). */
+  sharedLifestyleTags: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -84,6 +88,8 @@ export interface PublicProfile {
   prompts: PromptAnswer[];
   interests: InterestOption[];
   photo: PublicPhoto | null;
+  /** Lifestyle tags the owner chose to show (empty unless Discoverable). */
+  lifestyleTags: string[];
   /** True when the owner shares only the basics (Limited). */
   detailsRestricted: boolean;
 }

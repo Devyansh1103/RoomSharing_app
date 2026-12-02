@@ -41,4 +41,8 @@ export type ApiErrorCode =
   | "PROFILE_VERSION_CONFLICT"
   | "PAYLOAD_TOO_LARGE"
   | "INVALID_IMAGE"
-  | "NOT_FOUND";
+  | "NOT_FOUND"
+  // Phase 4: lifestyle
+  | "LIFESTYLE_NOT_FOUND"
+  | "LIFESTYLE_EXISTS"
+  | "LIFESTYLE_VERSION_CONFLICT";

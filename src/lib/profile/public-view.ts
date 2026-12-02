@@ -22,6 +22,8 @@ export interface PublicViewSource {
   interests: InterestOption[];
   photo: (PublicPhoto & { moderationStatus: PhotoModeration }) | null;
   visibility: ProfileVisibilityValue;
+  /** Tags of lifestyle answers marked "On my profile" (Phase 4). */
+  lifestyleTags?: string[];
 }
 
 /** Returns null when nobody else may see the profile (Hidden). */
@@ -47,6 +49,8 @@ export function buildPublicProfile(source: PublicViewSource): PublicProfile | nu
         })),
     interests: source.interests,
     photo,
+    // Lifestyle details follow the most restrictive rule: Limited shares none (D40).
+    lifestyleTags: limited ? [] : (source.lifestyleTags ?? []),
     detailsRestricted: limited,
   };
 }

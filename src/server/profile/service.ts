@@ -13,6 +13,7 @@ import type {
 import type { CreateProfileData, UpdateProfileData } from "@/lib/profile/validation";
 import { getDb } from "@/server/db";
 import { isUniqueViolation } from "@/server/http/errors";
+import { lifestyleInclude, sharedLifestyleSummary } from "@/server/lifestyle/service";
 import { log } from "@/server/logger";
 
 /**
@@ -43,6 +44,7 @@ const profileSelect = {
     where: { position: 0 },
     select: { id: true, width: true, height: true, moderationStatus: true },
   },
+  lifestyle: { include: lifestyleInclude },
 } satisfies Prisma.ProfileSelect;
 
 type ProfileRow = Prisma.ProfileGetPayload<{ select: typeof profileSelect }>;
@@ -82,7 +84,12 @@ function completionFor(row: ProfileRow) {
     interestCount: activeInterests(row).length,
     promptAnswerCount: Object.values(prompts).filter(Boolean).length,
     photo: mainPhoto(row),
+    lifestyleAnswered: row.lifestyle !== null,
   });
+}
+
+function lifestyleTagsOf(row: ProfileRow): string[] {
+  return sharedLifestyleSummary(row.lifestyle as Parameters<typeof sharedLifestyleSummary>[0]).tags;
 }
 
 function toOwnerProfile(row: ProfileRow): OwnerProfile {
@@ -112,6 +119,8 @@ function toOwnerProfile(row: ProfileRow): OwnerProfile {
     visibility: row.visibility,
     version: row.version,
     completion: completionFor(row),
+    hasLifestyle: row.lifestyle !== null,
+    sharedLifestyleTags: lifestyleTagsOf(row),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -136,6 +145,7 @@ function toViewSource(row: ProfileRow): PublicViewSource {
         }
       : null,
     visibility: row.visibility,
+    lifestyleTags: lifestyleTagsOf(row),
   };
 }
 

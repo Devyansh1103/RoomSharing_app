@@ -12,8 +12,10 @@ import { Card } from "@/components/ui/card";
 import { Tabs } from "@/components/ui/tabs";
 import { useSession } from "@/features/auth/session-provider";
 import { occupationCategoryText, visibilityText } from "@/lib/profile/catalog";
+import type { OwnerLifestyle } from "@/lib/lifestyle/types";
 import type { OwnerProfile, ProfilePreview } from "@/lib/profile/types";
 import { PublicProfilePreview } from "./components/public-profile-preview";
+import { LifestyleCard } from "./components/lifestyle-card";
 
 const photoStatusText = {
   PENDING: { tone: "warning", text: "Photo waiting for review" },
@@ -25,9 +27,11 @@ const photoStatusText = {
 export function MyProfile({
   profile,
   preview,
+  lifestyle = null,
 }: {
   profile: OwnerProfile | null;
   preview: ProfilePreview | null;
+  lifestyle?: OwnerLifestyle | null;
 }) {
   const { user } = useSession();
 
@@ -127,15 +131,15 @@ export function MyProfile({
           </div>
         </Card>
 
+        <LifestyleCard lifestyle={lifestyle} visibility={profile.visibility} />
+
         <Card tone="sage" className="p-5 sm:p-6">
           <h2 className="flex items-center gap-2 text-heading font-semibold text-ink">
             <Sparkles aria-hidden="true" className="size-5" />
             Coming next
           </h2>
           <p className="mt-1 text-body-sm text-ink-muted">
-            Lifestyle questions (sleep, cleanliness, guests and more) and housing preferences
-            (areas, budget, move-in date) are being added in the next steps. Each answer will have
-            its own visibility setting.
+            Housing preferences (areas, budget, move-in date) are being added in the next step.
           </p>
         </Card>
       </div>

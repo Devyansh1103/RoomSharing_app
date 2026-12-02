@@ -20,17 +20,33 @@ const EMPTY: CompletionInput = {
 };
 
 describe("computeCompletion", () => {
-  it("counts five transparent items, 20% each", () => {
-    expect(computeCompletion(EMPTY)).toMatchObject({ done: 1, total: 5, percent: 20 });
-    const full = computeCompletion({
+  it("counts six transparent items (Phase 4 adds lifestyle)", () => {
+    expect(computeCompletion(EMPTY)).toMatchObject({ done: 1, total: 6, percent: 17 });
+    const allButLifestyle = computeCompletion({
       ...EMPTY,
       bio: "Hi",
       interestCount: 3,
       promptAnswerCount: 1,
       photo: { moderationStatus: "PENDING" },
     });
-    expect(full).toMatchObject({ done: 5, percent: 100 });
-    expect(full.items.map((i) => i.id)).toEqual(["basics", "bio", "interests", "photo", "prompts"]);
+    expect(allButLifestyle).toMatchObject({ done: 5, percent: 83 });
+    const full = computeCompletion({
+      ...EMPTY,
+      bio: "Hi",
+      interestCount: 3,
+      promptAnswerCount: 1,
+      photo: { moderationStatus: "PENDING" },
+      lifestyleAnswered: true,
+    });
+    expect(full).toMatchObject({ done: 6, percent: 100 });
+    expect(full.items.map((i) => i.id)).toEqual([
+      "basics",
+      "bio",
+      "interests",
+      "photo",
+      "prompts",
+      "lifestyle",
+    ]);
   });
 
   it("needs 3 interests, ignores whitespace-only bios and rejected photos", () => {

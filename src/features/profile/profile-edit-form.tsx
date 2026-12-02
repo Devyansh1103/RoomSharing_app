@@ -141,7 +141,7 @@ export function ProfileEditForm({
     const updated: OwnerProfile = {
       ...saved,
       photo: next,
-      completion: draftCompletion(savedDraft, next),
+      completion: draftCompletion(savedDraft, next, saved.hasLifestyle),
     };
     setSaved(updated);
     setProfile(updated);
@@ -149,7 +149,13 @@ export function ProfileEditForm({
   }
 
   const preview = buildPublicProfile(
-    draftToViewSource(draft, catalog, photo ? { ...photo } : null, saved.id),
+    draftToViewSource(
+      draft,
+      catalog,
+      photo ? { ...photo } : null,
+      saved.id,
+      saved.sharedLifestyleTags,
+    ),
   );
 
   return (

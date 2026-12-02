@@ -1,4 +1,4 @@
-// Prisma schema. Phase 2: authentication and user management.
+// Prisma schema. Phases 2–4: accounts, profiles, lifestyle preferences.
 // Phase 3 adds the user profile (public-facing, separate from private account data),
 // interests, profile photos and the media store. Lifestyle, housing, listing and
 // matching models belong to later phases (TRD §5) and must arrive in their own migrations.
@@ -122,6 +122,7 @@ model Profile {
   interests ProfileInterest[]
   prompts   ProfilePromptAnswer[]
   photos    ProfilePhoto[]
+  lifestyle LifestylePreferences?
 
   @@index([visibility])
   @@map("profiles")
@@ -203,4 +204,95 @@ model MediaObject {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@map("media_objects")
+}
+
+// ─────────────────────── Phase 4: lifestyle preferences ───────────────────────
+
+/// Per-answer visibility (PRD §8.2). MATCHES is reserved for the matching phase: until
+/// matches exist it is visible to nobody but the owner.
+enum AnswerVisibility {
+  DISCOVERY
+  MATCHES
+  PRIVATE
+}
+
+/// How much an answer matters in a roommate (decision D41). Stored for the future
+/// matching engine; never shown to other members.
+enum PreferenceImportance {
+  MUST_HAVE
+  IMPORTANT
+  NICE_TO_HAVE
+  FLEXIBLE
+}
+
+/// Lifestyle questionnaire answers (TRD §5 "LifestylePreferences"), one row per profile.
+/// Answer columns are generated from src/lib/lifestyle/catalog.ts
+/// (`node scripts/generate-lifestyle-sql.mts --prisma`); allowed values are enforced by
+/// generated CHECK constraints. NULL (or an empty array for multi-select) = not answered.
+model LifestylePreferences {
+  id        String   @id @default(uuid()) @db.Uuid
+  profileId String   @unique @map("profile_id") @db.Uuid
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  version   Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sleepSchedule          String?  @map("sleep_schedule") @db.VarChar(32)
+  bedtimeFrom            Int?     @map("bedtime_from") @db.SmallInt
+  bedtimeTo              Int?     @map("bedtime_to") @db.SmallInt
+  wakeTimeFrom           Int?     @map("wake_time_from") @db.SmallInt
+  wakeTimeTo             Int?     @map("wake_time_to") @db.SmallInt
+  routineFlexibility     String?  @map("routine_flexibility") @db.VarChar(32)
+  sleepEnvironment       String?  @map("sleep_environment") @db.VarChar(32)
+  cleaningFrequency      String?  @map("cleaning_frequency") @db.VarChar(32)
+  commonAreaTidiness     String?  @map("common_area_tidiness") @db.VarChar(32)
+  choresApproach         String?  @map("chores_approach") @db.VarChar(32)
+  clutterComfort         String?  @map("clutter_comfort") @db.VarChar(32)
+  noiseTolerance         String?  @map("noise_tolerance") @db.VarChar(32)
+  socialPreference       String?  @map("social_preference") @db.VarChar(32)
+  sharedActivities       String?  @map("shared_activities") @db.VarChar(32)
+  guestFrequency         String?  @map("guest_frequency") @db.VarChar(32)
+  overnightGuests        String?  @map("overnight_guests") @db.VarChar(32)
+  guestNotice            String?  @map("guest_notice") @db.VarChar(32)
+  guestsInCommonAreas    String?  @map("guests_in_common_areas") @db.VarChar(32)
+  diet                   String?  @map("diet") @db.VarChar(32)
+  cookingHabit           String?  @map("cooking_habit") @db.VarChar(32)
+  kitchenArrangement     String?  @map("kitchen_arrangement") @db.VarChar(32)
+  kitchenSharing         String?  @map("kitchen_sharing") @db.VarChar(32)
+  hasPet                 String?  @map("has_pet") @db.VarChar(32)
+  petComfort             String[] @default([]) @map("pet_comfort") @db.VarChar(32)
+  petAllergy             String?  @map("pet_allergy") @db.VarChar(32)
+  workRoutine            String?  @map("work_routine") @db.VarChar(32)
+  homeWorkFrequency      String?  @map("home_work_frequency") @db.VarChar(32)
+  quietWorkHours         String?  @map("quiet_work_hours") @db.VarChar(32)
+  predictableSchedule    String?  @map("predictable_schedule") @db.VarChar(32)
+  kitchenCleanAfterUse   String?  @map("space_kitchen_clean") @db.VarChar(32)
+  bathroomCleanliness    String?  @map("space_bathroom_clean") @db.VarChar(32)
+  commonAreaQuietHours   String?  @map("space_quiet_hours") @db.VarChar(32)
+  sharedAppliancesCare   String?  @map("space_appliances") @db.VarChar(32)
+  personalBelongings     String?  @map("space_belongings") @db.VarChar(32)
+  sharedGroceries        String?  @map("space_groceries") @db.VarChar(32)
+  householdCommunication String?  @map("space_communication") @db.VarChar(32)
+  smoking                String?  @map("smoking") @db.VarChar(32)
+  smokingComfort         String?  @map("smoking_comfort") @db.VarChar(32)
+  alcohol                String?  @map("alcohol") @db.VarChar(32)
+  alcoholComfort         String?  @map("alcohol_comfort") @db.VarChar(32)
+
+  settings LifestyleAnswerSetting[]
+
+  @@map("lifestyle_preferences")
+}
+
+/// Per-answer visibility and importance. A row is written when a question is answered
+/// (freezing the default visibility at that moment) and removed when the answer is cleared.
+model LifestyleAnswerSetting {
+  lifestyleId String                @map("lifestyle_id") @db.Uuid
+  questionKey String                @map("question_key") @db.VarChar(40)
+  visibility  AnswerVisibility
+  importance  PreferenceImportance?
+  updatedAt   DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lifestyle   LifestylePreferences  @relation(fields: [lifestyleId], references: [id], onDelete: Cascade)
+
+  @@id([lifestyleId, questionKey])
+  @@map("lifestyle_answer_settings")
 }

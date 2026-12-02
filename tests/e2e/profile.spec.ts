@@ -104,7 +104,8 @@ test.describe("profile creation", () => {
     await page.waitForURL("**/profile");
     await expect(page.getByText("Profile created")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Kabir", level: 2 })).toBeVisible();
-    await expect(page.getByText("Profile 100% complete")).toBeVisible();
+    // 5 of 6: everything except the lifestyle questions (Phase 4).
+    await expect(page.getByText("Profile 83% complete")).toBeVisible();
     await expect(page.getByText("Photo waiting for review")).toBeVisible();
     // The owner sees their own (pending) photo, including in the navigation.
     await expect(page.locator('aside img[src^="/api/profile-photos/"]')).toBeVisible();

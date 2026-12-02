@@ -103,8 +103,8 @@ describe("POST /api/profile (create)", () => {
         answer: "Long walks and cooking for friends.",
       },
     ]);
-    // basics + bio + 3 interests + prompt = 4 of 5 (no photo)
-    expect(profile.completion).toMatchObject({ done: 4, total: 5, percent: 80 });
+    // basics + bio + 3 interests + prompt = 4 of 6 (no photo, no lifestyle yet)
+    expect(profile.completion).toMatchObject({ done: 4, total: 6, percent: 67 });
     expect(JSON.stringify(profile)).not.toMatch(PRIVATE_LEAKS);
     expect(JSON.stringify(profile)).not.toContain(userId);
     expect((await getMe(cookie)).status).toBe(200);
@@ -126,7 +126,7 @@ describe("POST /api/profile (create)", () => {
       interests: [],
       prompts: [],
     });
-    expect(profile.completion).toMatchObject({ done: 1, percent: 20 });
+    expect(profile.completion).toMatchObject({ done: 1, percent: 17 });
   });
 
   it.each([
@@ -351,22 +351,22 @@ describe("PATCH /api/profile/me (edit)", () => {
     let profile = await profileOf(
       await create(cookie, { displayName: "Ana", occupationCategory: "OTHER" }),
     );
-    expect(profile.completion).toMatchObject({ percent: 20 });
+    expect(profile.completion).toMatchObject({ percent: 17 });
     profile = await profileOf(await patch(cookie, { version: profile.version, bio: "Hello" }));
-    expect(profile.completion).toMatchObject({ percent: 40 });
+    expect(profile.completion).toMatchObject({ percent: 33 });
     profile = await profileOf(
       await patch(cookie, { version: profile.version, interests: ["gym", "yoga"] }),
     );
-    expect(profile.completion).toMatchObject({ percent: 40 }); // 2 < 3 recommended
+    expect(profile.completion).toMatchObject({ percent: 33 }); // 2 < 3 recommended
     profile = await profileOf(
       await patch(cookie, { version: profile.version, interests: ["gym", "yoga", "anime"] }),
     );
-    expect(profile.completion).toMatchObject({ percent: 60 });
+    expect(profile.completion).toMatchObject({ percent: 50 });
     // Optional details outside the checklist never lower the number.
     profile = await profileOf(
       await patch(cookie, { version: profile.version, occupationTitle: null }),
     );
-    expect(profile.completion).toMatchObject({ percent: 60 });
+    expect(profile.completion).toMatchObject({ percent: 50 });
   });
 });
 
@@ -390,6 +390,7 @@ describe("public profile and privacy", () => {
         "displayName",
         "id",
         "interests",
+        "lifestyleTags",
         "occupationCategory",
         "occupationTitle",
         "photo",

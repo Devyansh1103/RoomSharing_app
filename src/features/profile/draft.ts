@@ -99,6 +99,7 @@ export function draftToViewSource(
   catalog: InterestOption[],
   photo: { url: string; width: number; height: number; moderationStatus: PhotoModeration } | null,
   id = "preview",
+  lifestyleTags: string[] = [],
 ): PublicViewSource {
   const parsed = createProfileSchema.safeParse(draftToBody(draft, catalog));
   const clean = parsed.success ? parsed.data : null;
@@ -117,12 +118,14 @@ export function draftToViewSource(
       .filter((interest): interest is InterestOption => Boolean(interest)),
     photo,
     visibility: draft.visibility,
+    lifestyleTags,
   };
 }
 
 export function draftCompletion(
   draft: ProfileDraft,
   photo: { moderationStatus: PhotoModeration } | null,
+  lifestyleAnswered = false,
 ) {
   return computeCompletion({
     displayName: draft.displayName,
@@ -131,5 +134,6 @@ export function draftCompletion(
     interestCount: draft.interests.length,
     promptAnswerCount: PROMPT_KEYS.filter((key) => draft.prompts[key].trim()).length,
     photo,
+    lifestyleAnswered,
   });
 }

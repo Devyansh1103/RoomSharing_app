@@ -17,6 +17,7 @@ export function toCardData(profile: PublicProfile): RoommateCardData {
     interests: profile.interests.map((interest) => interest.label),
     portraitTone: 0,
     photoUrl: profile.photo?.url ?? null,
+    lifestyleTags: profile.lifestyleTags,
   };
 }
 

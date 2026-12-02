@@ -41,6 +41,8 @@ export type RoommateCardData = Pick<
   > & {
     /** Visible photo URL, if the viewer may see one. */
     photoUrl?: string | null;
+    /** Ready-made lifestyle tags (Phase 4 real profiles); used instead of `lifestyle`. */
+    lifestyleTags?: string[];
   };
 
 export interface RoommateProfileCardProps {
@@ -157,7 +159,15 @@ export function RoommateProfileCard({
           </div>
         )}
 
-        {profile.lifestyle && (
+        {profile.lifestyleTags && profile.lifestyleTags.length > 0 && (
+          <TagList
+            label="Lifestyle"
+            kind="lifestyle"
+            items={profile.lifestyleTags}
+            limit={feature ? 5 : 3}
+          />
+        )}
+        {!profile.lifestyleTags && profile.lifestyle && (
           <TagList
             label="Lifestyle"
             kind="lifestyle"
