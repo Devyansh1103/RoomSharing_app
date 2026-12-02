@@ -1,0 +1,104 @@
+import "server-only";
+
+/**
+ * Fixed-window rate limiter kept in process memory.
+ *
+ * Known limitation (documented in docs/phase-2/security.md): counters are per server
+ * process and reset on restart. With more than one instance, move this to Redis
+ * (TRD §2 lists Redis for throttling) behind the same interface.
+ *
+ * Lockouts are always temporary (one window). Nothing here locks an account permanently.
+ */
+export interface RateLimitRule {
+  /** Maximum hits allowed within one window. */
+  limit: number;
+  windowMs: number;
+}
+
+export interface RateLimitResult {
+  allowed: boolean;
+  remaining: number;
+  /** Seconds until the window resets (for the Retry-After header). */
+  retryAfterSeconds: number;
+}
+
+interface Bucket {
+  count: number;
+  resetAt: number;
+}
+
+const MAX_KEYS = 50_000;
+
+export class FixedWindowLimiter {
+  private buckets = new Map<string, Bucket>();
+
+  constructor(private readonly rule: RateLimitRule) {}
+
+  private bucket(key: string, now: number): Bucket {
+    let bucket = this.buckets.get(key);
+    if (!bucket || bucket.resetAt <= now) {
+      bucket = { count: 0, resetAt: now + this.rule.windowMs };
+      this.buckets.set(key, bucket);
+      if (this.buckets.size > MAX_KEYS) this.sweep(now);
+    }
+    return bucket;
+  }
+
+  private result(bucket: Bucket, now: number): RateLimitResult {
+    return {
+      allowed: bucket.count < this.rule.limit,
+      remaining: Math.max(0, this.rule.limit - bucket.count),
+      retryAfterSeconds: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)),
+    };
+  }
+
+  /** Is the key currently allowed? Does not count a hit. */
+  check(key: string, now = Date.now()): RateLimitResult {
+    return this.result(this.bucket(key, now), now);
+  }
+
+  /** Counts one hit and reports whether it was within the limit. */
+  hit(key: string, now = Date.now()): RateLimitResult {
+    const bucket = this.bucket(key, now);
+    const before = this.result(bucket, now);
+    if (before.allowed) bucket.count += 1;
+    return { ...this.result(bucket, now), allowed: before.allowed };
+  }
+
+  reset(key: string) {
+    this.buckets.delete(key);
+  }
+
+  clear() {
+    this.buckets.clear();
+  }
+
+  private sweep(now: number) {
+    for (const [key, bucket] of this.buckets) {
+      if (bucket.resetAt <= now) this.buckets.delete(key);
+    }
+    // Still too many live keys (e.g. a flood of distinct IPs): drop the oldest.
+    while (this.buckets.size > MAX_KEYS) {
+      const oldest = this.buckets.keys().next().value;
+      if (oldest === undefined) break;
+      this.buckets.delete(oldest);
+    }
+  }
+}
+
+const FIFTEEN_MINUTES = 15 * 60 * 1000;
+const ONE_HOUR = 60 * 60 * 1000;
+
+/** Rules (Proposed, decision D22). Tuned for humans; adjust from real traffic later. */
+export const limiters = {
+  /** Failed logins per account (email). Stops targeted guessing even across many IPs. */
+  loginFailuresPerEmail: new FixedWindowLimiter({ limit: 5, windowMs: FIFTEEN_MINUTES }),
+  /** All login attempts per client IP. Stops one client spraying many accounts. */
+  loginAttemptsPerIp: new FixedWindowLimiter({ limit: 30, windowMs: FIFTEEN_MINUTES }),
+  /** Account creations per client IP. */
+  registrationsPerIp: new FixedWindowLimiter({ limit: 10, windowMs: ONE_HOUR }),
+};
+
+export function resetAllLimitersForTests() {
+  for (const limiter of Object.values(limiters)) limiter.clear();
+}

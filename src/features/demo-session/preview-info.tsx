@@ -18,14 +18,17 @@ export function PreviewInfoModal({ open, onClose }: PreviewInfoModalProps) {
       open={open}
       onClose={onClose}
       title="About this preview"
-      description="A design preview of the app's foundations (Phase 1)."
+      description="Early access: your account is real; the people and rooms are samples."
       size="sm"
       footer={<Button onClick={onClose}>Done</Button>}
     >
       <div className="space-y-5 text-body-sm text-ink-muted">
         <ul className="list-disc space-y-1.5 pl-5">
-          <li>Everyone and everything you see is fictional sample data.</li>
-          <li>There is no sign-in yet, and nothing you do is saved or sent to anyone.</li>
+          <li>Other people, rooms, matches and messages you see are fictional sample data.</li>
+          <li>
+            Your account is real, but likes, saves, messages and settings in the app are not saved
+            or sent to anyone yet.
+          </li>
           <li>Compatibility numbers are hand-written examples, not calculated results.</li>
           <li>Buttons marked as unavailable explain which feature arrives later.</li>
         </ul>

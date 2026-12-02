@@ -1,0 +1,6 @@
+# Keep LF line endings in the working tree on every OS (matches Prettier's default),
+# regardless of a contributor's core.autocrlf setting.
+* text=auto eol=lf
+*.pdf binary
+*.png binary
+*.ico binary

@@ -18,6 +18,7 @@ import {
   demoRoommates,
   findDemoRoommate,
 } from "@/data/demo";
+import { useSession } from "@/features/auth/session-provider";
 import { useDemoSession } from "@/features/demo-session/demo-session";
 import { useListingPreviews } from "@/features/rooms/listing-previews";
 import { formatDate } from "@/lib/format";
@@ -32,7 +33,8 @@ export function HomeDashboard() {
   const { persona, setPersona } = useDemoSession();
   const previews = useListingPreviews();
   const isNew = persona === "new";
-  const firstName = demoCurrentUser.displayName.split(" ")[0];
+  const { user } = useSession();
+  const firstName = user.fullName.split(" ")[0];
   const steps = isNew ? newUserSteps : demoCurrentUser.completion;
   const suggested = demoListings.slice(0, 2);
 

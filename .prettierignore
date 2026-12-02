@@ -5,3 +5,8 @@ build
 package-lock.json
 *.pdf
 next-env.d.ts
+/src/generated
+/.data
+/test-results
+/playwright-report
+prisma/migrations

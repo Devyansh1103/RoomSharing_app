@@ -1,0 +1,64 @@
+// Prisma schema — Phase 2: authentication and user management.
+// Only account and session data lives here. Profile, preference, listing and matching
+// models belong to later phases (TRD §5) and must be added in their own migrations.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Lifecycle state of an account. Anything other than ACTIVE blocks sign-in and
+/// invalidates existing sessions. SUSPENDED is set by moderation; DEACTIVATED by the
+/// user or support. The workflows that set these values are later phases.
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+/// A person's account (TRD §5 "User"). Private account data only — never exposed in
+/// discovery. Phone, profile, verification records and roles are later phases.
+model User {
+  id              String        @id @default(uuid()) @db.Uuid
+  /// Stored normalized (trimmed, lower-case). A CHECK constraint in the migration
+  /// rejects non-normalized values so uniqueness cannot be bypassed by casing.
+  email           String        @unique @db.VarChar(254)
+  fullName        String        @map("full_name") @db.VarChar(100)
+  /// argon2id PHC string. Never selected outside src/server/auth.
+  passwordHash    String        @map("password_hash") @db.VarChar(255)
+  status          AccountStatus @default(ACTIVE)
+  /// Null until email ownership is confirmed (verification flow is a later phase).
+  emailVerifiedAt DateTime?     @map("email_verified_at") @db.Timestamptz(3)
+  /// Consent record captured at sign-up (PRD §8.1 age gate + terms/privacy).
+  termsAcceptedAt DateTime      @map("terms_accepted_at") @db.Timestamptz(3)
+  termsVersion    String        @map("terms_version") @db.VarChar(32)
+  ageConfirmedAt  DateTime      @map("age_confirmed_at") @db.Timestamptz(3)
+  lastLoginAt     DateTime?     @map("last_login_at") @db.Timestamptz(3)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions Session[]
+
+  @@map("users")
+}
+
+/// Server-side session. The browser holds a random token; only its SHA-256 hash is
+/// stored, so a database leak does not yield usable session cookies.
+model Session {
+  id         String   @id @default(uuid()) @db.Uuid
+  tokenHash  String   @unique @map("token_hash") @db.Char(64)
+  userId     String   @map("user_id") @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Sliding expiry; renewed on use but never past createdAt + absolute lifetime.
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  lastUsedAt DateTime @default(now()) @map("last_used_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}

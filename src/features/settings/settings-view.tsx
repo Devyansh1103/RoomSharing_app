@@ -5,10 +5,13 @@ import { useState, type ReactNode } from "react";
 import { DemoNotice, LaterPhaseButton } from "@/components/feedback/preview-notices";
 import { EmptyState } from "@/components/feedback/states";
 import { PageContainer, PageHeader } from "@/components/layout/page";
+import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Divider } from "@/components/ui/divider";
 import { Field } from "@/components/ui/field";
 import { Checkbox, RadioGroup, Select, Switch } from "@/components/ui/form-controls";
+import { useSession } from "@/features/auth/session-provider";
+import { formatDate } from "@/lib/format";
 import { userModeLabel } from "@/lib/labels";
 import type { UserMode, Visibility } from "@/types/domain";
 
@@ -19,6 +22,38 @@ const sections = [
   { id: "safety", label: "Safety", icon: <ShieldCheck /> },
   { id: "preferences", label: "Preferences", icon: <SlidersHorizontal /> },
 ] as const;
+
+/** The signed-in account's own details (from the server-validated session). */
+function AccountDetails() {
+  const { user } = useSession();
+  const rows: Array<[string, ReactNode]> = [
+    ["Name", user.fullName],
+    [
+      "Email",
+      <span key="email" className="flex flex-wrap items-center justify-end gap-2">
+        <span className="break-all">{user.email}</span>
+        {user.emailVerified ? (
+          <Badge tone="success">Verified</Badge>
+        ) : (
+          <Badge tone="warning">Not verified yet</Badge>
+        )}
+      </span>,
+    ],
+    ["Phone number", "Not added yet"],
+    ["Password", "Set"],
+    ["Member since", formatDate(user.createdAt.slice(0, 10), true)],
+  ];
+  return (
+    <dl className="divide-y divide-line">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex items-center justify-between gap-4 py-3">
+          <dt className="shrink-0 text-body-sm font-medium text-ink">{label}</dt>
+          <dd className="min-w-0 text-right text-body-sm text-ink-muted">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
 function SettingsSection({
   id,
@@ -90,21 +125,13 @@ export function SettingsView() {
             title="Account"
             description="Sign-in details are private and never shown on your profile."
           >
-            <dl className="divide-y divide-line">
-              {[
-                ["Email", "Not added yet"],
-                ["Phone number", "Not added yet"],
-                ["Password", "Not set"],
-              ].map(([label, value]) => (
-                <div key={label} className="flex items-center justify-between gap-4 py-3">
-                  <dt className="text-body-sm font-medium text-ink">{label}</dt>
-                  <dd className="text-body-sm text-ink-muted">{value}</dd>
-                </div>
-              ))}
-            </dl>
+            <AccountDetails />
             <div className="flex flex-wrap gap-2">
-              <LaterPhaseButton feature="Account sign-in" variant="secondary" size="sm">
-                Add email or phone
+              <LaterPhaseButton feature="Phone number and OTP" variant="secondary" size="sm">
+                Add phone number
+              </LaterPhaseButton>
+              <LaterPhaseButton feature="Password change and reset" variant="secondary" size="sm">
+                Change password
               </LaterPhaseButton>
               <LaterPhaseButton feature="Session management" variant="secondary" size="sm">
                 Manage signed-in devices

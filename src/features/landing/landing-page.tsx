@@ -85,9 +85,14 @@ export function LandingPage() {
               </a>
             ))}
           </nav>
-          <ButtonLink href="/home" size="sm">
-            Open the preview
-          </ButtonLink>
+          <div className="flex items-center gap-1 sm:gap-2">
+            <ButtonLink href="/login" size="sm" variant="ghost" className="max-[22rem]:px-2">
+              Sign in
+            </ButtonLink>
+            <ButtonLink href="/signup" size="sm" className="max-[22rem]:px-2">
+              Sign up
+            </ButtonLink>
+          </div>
         </div>
       </header>
 
@@ -117,18 +122,19 @@ export function LandingPage() {
               </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <ButtonLink
-                  href="/home"
+                  href="/signup"
                   size="lg"
                   trailingIcon={<ArrowRight aria-hidden="true" className="size-5" />}
                 >
-                  Explore the preview
+                  Create an account
                 </ButtonLink>
-                <ButtonLink href="#two-ways" size="lg" variant="secondary">
-                  See how it works
+                <ButtonLink href="/login" size="lg" variant="secondary">
+                  Sign in
                 </ButtonLink>
               </div>
               <p className="mt-4 text-caption text-ink-muted">
-                Early design preview with sample data. Sign-up isn&apos;t open yet.
+                Early access: accounts are real, but people, rooms and matches inside the app are
+                still sample data.
               </p>
             </div>
 
@@ -330,16 +336,16 @@ export function LandingPage() {
                 Take a look around
               </h2>
               <p className="mt-2 max-w-xl text-body text-primary-100">
-                Try the design preview with sample people and rooms. Nothing you do is saved.
+                Create a free account to try the early-access app with sample people and rooms.
               </p>
             </div>
             <ButtonLink
-              href="/home"
+              href="/signup"
               size="lg"
               variant="accent"
               trailingIcon={<ArrowRight aria-hidden="true" className="size-5" />}
             >
-              Explore the preview
+              Create an account
             </ButtonLink>
           </div>
         </section>
@@ -390,8 +396,8 @@ export function LandingPage() {
         </div>
         <div className="border-t border-line">
           <p className="mx-auto max-w-content px-4 py-5 text-caption text-ink-muted sm:px-6 lg:px-10">
-            {brand.name} is a working name. Design preview — not a live service. All people and
-            places shown are fictional.
+            {brand.name} is a working name. Early access — not a public service yet. All people and
+            places shown in the app are fictional.
           </p>
         </div>
       </footer>

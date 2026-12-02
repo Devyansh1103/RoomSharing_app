@@ -1,0 +1,166 @@
+"use client";
+
+import { LogIn } from "lucide-react";
+import { usePathname } from "next/navigation";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
+import { useToast } from "@/components/ui/toast";
+import { loginPathFor } from "@/lib/auth/redirect";
+import type { PublicUser } from "@/lib/auth/types";
+import { getJson, postJson } from "./api-client";
+
+/**
+ * Client-side view of the session. It is a convenience for rendering — never proof of
+ * authentication. The server re-checks the session on every page render and API call.
+ *
+ * - `user` comes from the server gate (no client fetch is needed on first paint).
+ * - The session is re-checked on window focus, when the tab becomes visible, and every
+ *   few minutes, so an expiry or a sign-out in another tab is noticed while the app is open.
+ *   Those checks also renew the cookie (sliding expiry).
+ */
+export type SessionStatus = "authenticated" | "expired" | "signing-out";
+
+export interface SessionContextValue {
+  user: PublicUser;
+  status: SessionStatus;
+  /** True while a background re-check is in flight. */
+  checking: boolean;
+  isAuthenticated: boolean;
+  revalidate: () => Promise<void>;
+  logout: () => Promise<void>;
+}
+
+const SessionContext = createContext<SessionContextValue | null>(null);
+
+const RECHECK_INTERVAL_MS = 5 * 60 * 1000;
+const MIN_GAP_MS = 15 * 1000;
+
+export function SessionProvider({
+  initialUser,
+  children,
+}: {
+  initialUser: PublicUser;
+  children: ReactNode;
+}) {
+  const [user, setUser] = useState(initialUser);
+  const [status, setStatus] = useState<SessionStatus>("authenticated");
+  const [checking, setChecking] = useState(false);
+  const lastCheck = useRef(0);
+  const statusRef = useRef(status);
+  const toast = useToast();
+  const pathname = usePathname();
+
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
+
+  const revalidate = useCallback(async () => {
+    if (statusRef.current !== "authenticated") return;
+    const now = Date.now();
+    if (now - lastCheck.current < MIN_GAP_MS) return;
+    lastCheck.current = now;
+    setChecking(true);
+    const result = await getJson<{ user: PublicUser }>("/api/auth/me");
+    setChecking(false);
+    if (result.ok) {
+      setUser(result.data.user);
+    } else if (result.status === 401) {
+      setStatus("expired");
+    }
+    // Network errors and 5xx are ignored here: a flaky connection must not sign people out.
+  }, []);
+
+  useEffect(() => {
+    // First check shortly after load (it also renews the cookie for this visit).
+    const initial = window.setTimeout(() => void revalidate(), 1000);
+    const onFocus = () => void revalidate();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void revalidate();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    const interval = window.setInterval(() => void revalidate(), RECHECK_INTERVAL_MS);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.clearTimeout(initial);
+      window.clearInterval(interval);
+    };
+  }, [revalidate]);
+
+  const logout = useCallback(async () => {
+    if (statusRef.current === "signing-out") return;
+    setStatus("signing-out");
+    const result = await postJson<{ ok: true }>("/api/auth/logout");
+    if (result.ok) {
+      // Full navigation: discards every piece of in-memory client state and router cache.
+      window.location.replace("/login?reason=signed-out");
+      return;
+    }
+    setStatus("authenticated");
+    toast({
+      title: "Couldn't sign out",
+      description:
+        result.code === "NETWORK_ERROR"
+          ? "Check your connection and try again."
+          : "Please try again in a moment.",
+    });
+  }, [toast]);
+
+  const value = useMemo<SessionContextValue>(
+    () => ({
+      user,
+      status,
+      checking,
+      isAuthenticated: status === "authenticated",
+      revalidate,
+      logout,
+    }),
+    [user, status, checking, revalidate, logout],
+  );
+
+  const signInAgain = () => {
+    window.location.assign(loginPathFor(pathname ?? "/home", "expired"));
+  };
+
+  return (
+    <SessionContext value={value}>
+      {children}
+      <Modal
+        open={status === "expired"}
+        onClose={signInAgain}
+        title="Your session has ended"
+        description="For your security, you've been signed out. Sign in again to pick up where you left off."
+        size="sm"
+        footer={
+          <Button
+            onClick={signInAgain}
+            leadingIcon={<LogIn aria-hidden="true" className="size-4" />}
+          >
+            Sign in again
+          </Button>
+        }
+      >
+        <p className="text-body-sm text-ink-muted">
+          This can happen after a long time away, or if you signed out in another tab.
+        </p>
+      </Modal>
+    </SessionContext>
+  );
+}
+
+export function useSession(): SessionContextValue {
+  const context = useContext(SessionContext);
+  if (!context) throw new Error("useSession must be used inside <SessionProvider>.");
+  return context;
+}

@@ -1,13 +1,14 @@
 "use client";
 
-import { FlaskConical } from "lucide-react";
+import { FlaskConical, LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Tooltip } from "@/components/ui/tooltip";
-import { demoConversations, demoCurrentUser } from "@/data/demo";
+import { demoConversations } from "@/data/demo";
+import { useSession } from "@/features/auth/session-provider";
 import { useDemoSession } from "@/features/demo-session/demo-session";
 import { PreviewInfoModal } from "@/features/demo-session/preview-info";
 import { cn } from "@/lib/cn";
@@ -112,6 +113,7 @@ export function SideNavigation() {
       </nav>
 
       <div className="border-t border-line p-2 lg:p-3">
+        <SideAccount />
         <Tooltip content="Sample data — nothing is saved" side="right" className="w-full lg:hidden">
           <button
             type="button"
@@ -141,10 +143,46 @@ export function SideNavigation() {
   );
 }
 
+/** Signed-in account summary + sign out, at the foot of the sidebar / rail. */
+function SideAccount() {
+  const { user, status, logout } = useSession();
+  const signingOut = status === "signing-out";
+  return (
+    <div className="mb-2 flex flex-col items-center gap-1 lg:mb-3 lg:flex-row lg:gap-3 lg:px-1">
+      <Avatar name={user.fullName} size="sm" className="hidden lg:inline-flex" />
+      <div className="hidden min-w-0 flex-1 lg:block">
+        <p className="truncate text-label font-semibold text-ink">{user.fullName}</p>
+        <p className="truncate text-caption text-ink-muted">{user.email}</p>
+      </div>
+      <Tooltip content={user.email} side="right" className="w-full lg:hidden">
+        <button
+          type="button"
+          onClick={() => void logout()}
+          disabled={signingOut}
+          className="flex w-full flex-col items-center gap-1 rounded-lg px-1 py-2 text-micro font-semibold text-ink-muted hover:bg-surface-muted hover:text-ink disabled:opacity-60"
+        >
+          <LogOut aria-hidden="true" className="size-5" />
+          Sign out
+        </button>
+      </Tooltip>
+      <button
+        type="button"
+        onClick={() => void logout()}
+        disabled={signingOut}
+        aria-label={signingOut ? "Signing out" : "Sign out"}
+        className="hidden size-9 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink disabled:opacity-60 lg:inline-flex"
+      >
+        <LogOut aria-hidden="true" className="size-4.5" />
+      </button>
+    </div>
+  );
+}
+
 /* ------------------------------- Mobile chrome ----------------------------- */
 
 export function MobileTopBar() {
   const [infoOpen, setInfoOpen] = useState(false);
+  const { user, status, logout } = useSession();
   const secondary = navItems.filter((item) => !item.mobileBar);
 
   return (
@@ -176,20 +214,24 @@ export function MobileTopBar() {
               icon: <FlaskConical />,
               onSelect: () => setInfoOpen(true),
             },
+            { kind: "separator" as const },
+            {
+              label: status === "signing-out" ? "Signing out…" : "Sign out",
+              hint: user.email,
+              icon: <LogOut />,
+              onSelect: () => void logout(),
+              disabled: status === "signing-out",
+            },
           ]}
           trigger={({ ref, ...props }) => (
             <button
               ref={ref}
               type="button"
-              aria-label="Account and more"
+              aria-label={`Account menu for ${user.fullName}`}
               className="inline-flex size-11 items-center justify-center rounded-full"
               {...props}
             >
-              <Avatar
-                name={demoCurrentUser.displayName}
-                tone={demoCurrentUser.portraitTone}
-                size="sm"
-              />
+              <Avatar name={user.fullName} size="sm" />
             </button>
           )}
         />
