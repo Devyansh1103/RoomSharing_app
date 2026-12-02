@@ -5,6 +5,7 @@ import {
   type ProfileVisibilityValue,
   type PromptKey,
 } from "./catalog";
+import type { HousingSummary } from "@/lib/housing/types";
 import type { InterestOption, PhotoModeration, PublicPhoto, PublicProfile } from "./types";
 
 /**
@@ -24,6 +25,8 @@ export interface PublicViewSource {
   visibility: ProfileVisibilityValue;
   /** Tags of lifestyle answers marked "On my profile" (Phase 4). */
   lifestyleTags?: string[];
+  /** Housing fields marked "On my profile" (Phase 5). */
+  housing?: HousingSummary | null;
 }
 
 /** Returns null when nobody else may see the profile (Hidden). */
@@ -51,6 +54,10 @@ export function buildPublicProfile(source: PublicViewSource): PublicProfile | nu
     photo,
     // Lifestyle details follow the most restrictive rule: Limited shares none (D40).
     lifestyleTags: limited ? [] : (source.lifestyleTags ?? []),
+    // Housing follows the same rule: nothing for Limited profiles, and nothing if no
+    // field is shared (D49).
+    housing:
+      limited || !source.housing || source.housing.items.length === 0 ? null : source.housing,
     detailsRestricted: limited,
   };
 }

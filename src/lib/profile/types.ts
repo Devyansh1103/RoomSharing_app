@@ -1,3 +1,4 @@
+import type { HousingSummary } from "@/lib/housing/types";
 import type {
   InterestCategoryValue,
   OccupationCategoryValue,
@@ -38,7 +39,7 @@ export interface OwnerPhoto {
 }
 
 export interface CompletionItem {
-  id: "basics" | "bio" | "interests" | "photo" | "prompts" | "lifestyle";
+  id: "basics" | "bio" | "interests" | "photo" | "prompts" | "lifestyle" | "housing";
   label: string;
   done: boolean;
 }
@@ -67,6 +68,10 @@ export interface OwnerProfile {
   hasLifestyle: boolean;
   /** Tags of lifestyle answers marked "On my profile" (shown only while Discoverable). */
   sharedLifestyleTags: string[];
+  /** Whether housing preferences have been saved (Phase 5). */
+  hasHousing: boolean;
+  /** Housing fields marked "On my profile" (shown only while Discoverable). */
+  sharedHousing: HousingSummary | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -90,6 +95,8 @@ export interface PublicProfile {
   photo: PublicPhoto | null;
   /** Lifestyle tags the owner chose to show (empty unless Discoverable). */
   lifestyleTags: string[];
+  /** Housing preferences the owner chose to show (null unless Discoverable and shared). */
+  housing: HousingSummary | null;
   /** True when the owner shares only the basics (Limited). */
   detailsRestricted: boolean;
 }

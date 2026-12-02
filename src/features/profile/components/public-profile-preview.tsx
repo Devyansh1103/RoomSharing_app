@@ -18,6 +18,24 @@ export function toCardData(profile: PublicProfile): RoommateCardData {
     portraitTone: 0,
     photoUrl: profile.photo?.url ?? null,
     lifestyleTags: profile.lifestyleTags,
+    ...housingCardData(profile),
+  };
+}
+
+/** Shared housing → the card's existing location / budget / move-in rows (Phase 1 types). */
+function housingCardData(profile: PublicProfile): Partial<RoommateCardData> {
+  const card = profile.housing?.card;
+  if (!card) return {};
+  return {
+    ...(card.localities.length > 0 && { preferredLocalities: card.localities }),
+    ...(card.budget && {
+      budget: {
+        min: { amountMinor: card.budget.minMinor ?? 0, currency: "INR" as const },
+        max: { amountMinor: card.budget.maxMinor, currency: "INR" as const },
+        basis: card.budget.basis === "PER_PERSON" ? ("per_person" as const) : ("total" as const),
+      },
+    }),
+    ...(card.moveInFrom && { moveInFrom: card.moveInFrom }),
   };
 }
 
@@ -82,6 +100,23 @@ export function PublicProfilePreview({
                   </dd>
                 </div>
               ))}
+            </dl>
+          </Card>
+        )}
+        {profile.housing && (
+          <Card className="p-5">
+            <h3 className="text-subheading font-semibold text-ink">
+              {profile.housing.context === "HAVE_PLACE" ? "Their place" : "Looking for"}
+            </h3>
+            <dl className="mt-3 flex flex-col gap-3">
+              {profile.housing.items
+                .filter((item) => item.key !== "context")
+                .map((item) => (
+                  <div key={item.key}>
+                    <dt className="text-label font-semibold text-ink">{item.question}</dt>
+                    <dd className="mt-0.5 text-body-sm text-ink-muted">{item.answer}</dd>
+                  </div>
+                ))}
             </dl>
           </Card>
         )}

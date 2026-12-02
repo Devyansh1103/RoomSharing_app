@@ -13,6 +13,7 @@ import type {
 import type { CreateProfileData, UpdateProfileData } from "@/lib/profile/validation";
 import { getDb } from "@/server/db";
 import { isUniqueViolation } from "@/server/http/errors";
+import { housingInclude, sharedHousingSummary } from "@/server/housing/service";
 import { lifestyleInclude, sharedLifestyleSummary } from "@/server/lifestyle/service";
 import { log } from "@/server/logger";
 
@@ -45,6 +46,7 @@ const profileSelect = {
     select: { id: true, width: true, height: true, moderationStatus: true },
   },
   lifestyle: { include: lifestyleInclude },
+  housing: { include: housingInclude },
 } satisfies Prisma.ProfileSelect;
 
 type ProfileRow = Prisma.ProfileGetPayload<{ select: typeof profileSelect }>;
@@ -85,6 +87,7 @@ function completionFor(row: ProfileRow) {
     promptAnswerCount: Object.values(prompts).filter(Boolean).length,
     photo: mainPhoto(row),
     lifestyleAnswered: row.lifestyle !== null,
+    housingAnswered: row.housing !== null,
   });
 }
 
@@ -121,6 +124,8 @@ function toOwnerProfile(row: ProfileRow): OwnerProfile {
     completion: completionFor(row),
     hasLifestyle: row.lifestyle !== null,
     sharedLifestyleTags: lifestyleTagsOf(row),
+    hasHousing: row.housing !== null,
+    sharedHousing: sharedHousingSummary(row.housing),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -146,6 +151,7 @@ function toViewSource(row: ProfileRow): PublicViewSource {
       : null,
     visibility: row.visibility,
     lifestyleTags: lifestyleTagsOf(row),
+    housing: sharedHousingSummary(row.housing),
   };
 }
 

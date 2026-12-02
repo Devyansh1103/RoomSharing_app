@@ -1,19 +1,29 @@
+import { market } from "@/config/market";
 import type { BudgetRange, Money, RentBasis } from "@/types/domain";
 
 /*
  * Formatting helpers. Time zones are fixed so server and client render identical strings
- * (avoids hydration mismatches). INR is the assumed currency (PRD §16).
+ * (avoids hydration mismatches). Currency and locale come from src/config/market.ts
+ * (PRD §16: India, INR); each Money value carries its own currency code.
  */
 
-const inr = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-  maximumFractionDigits: 0,
-});
+const moneyFormats = new Map<string, Intl.NumberFormat>();
+function moneyFormat(currency: string): Intl.NumberFormat {
+  let format = moneyFormats.get(currency);
+  if (!format) {
+    format = new Intl.NumberFormat(market.locale, {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    });
+    moneyFormats.set(currency, format);
+  }
+  return format;
+}
 
 /** Money is stored in minor units (paise), as recommended by TRD §6. */
 export function formatMoney(money: Money): string {
-  return inr.format(money.amountMinor / 100);
+  return moneyFormat(money.currency).format(money.amountMinor / 100);
 }
 
 export function formatBudgetRange(budget: BudgetRange): string {

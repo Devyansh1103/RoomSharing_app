@@ -6,6 +6,7 @@ import {
   type PromptKey,
 } from "@/lib/profile/catalog";
 import { computeCompletion } from "@/lib/profile/completion";
+import type { HousingSummary } from "@/lib/housing/types";
 import type { PublicViewSource } from "@/lib/profile/public-view";
 import type { InterestOption, OwnerProfile, PhotoModeration } from "@/lib/profile/types";
 import { createProfileSchema, type CreateProfileInput } from "@/lib/profile/validation";
@@ -100,6 +101,7 @@ export function draftToViewSource(
   photo: { url: string; width: number; height: number; moderationStatus: PhotoModeration } | null,
   id = "preview",
   lifestyleTags: string[] = [],
+  housing: HousingSummary | null = null,
 ): PublicViewSource {
   const parsed = createProfileSchema.safeParse(draftToBody(draft, catalog));
   const clean = parsed.success ? parsed.data : null;
@@ -119,6 +121,7 @@ export function draftToViewSource(
     photo,
     visibility: draft.visibility,
     lifestyleTags,
+    housing,
   };
 }
 
@@ -126,6 +129,7 @@ export function draftCompletion(
   draft: ProfileDraft,
   photo: { moderationStatus: PhotoModeration } | null,
   lifestyleAnswered = false,
+  housingAnswered = false,
 ) {
   return computeCompletion({
     displayName: draft.displayName,
@@ -135,5 +139,6 @@ export function draftCompletion(
     promptAnswerCount: PROMPT_KEYS.filter((key) => draft.prompts[key].trim()).length,
     photo,
     lifestyleAnswered,
+    housingAnswered,
   });
 }

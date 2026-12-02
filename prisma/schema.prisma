@@ -1,4 +1,4 @@
-// Prisma schema. Phases 2–4: accounts, profiles, lifestyle preferences.
+// Prisma schema. Phases 2–5: accounts, profiles, lifestyle and housing preferences.
 // Phase 3 adds the user profile (public-facing, separate from private account data),
 // interests, profile photos and the media store. Lifestyle, housing, listing and
 // matching models belong to later phases (TRD §5) and must arrive in their own migrations.
@@ -123,6 +123,7 @@ model Profile {
   prompts   ProfilePromptAnswer[]
   photos    ProfilePhoto[]
   lifestyle LifestylePreferences?
+  housing   HousingPreferences?
 
   @@index([visibility])
   @@map("profiles")
@@ -295,4 +296,97 @@ model LifestyleAnswerSetting {
 
   @@id([lifestyleId, questionKey])
   @@map("lifestyle_answer_settings")
+}
+
+// ─────────────────────── Phase 5: housing preferences ───────────────────────
+
+/// What a person is looking for in accommodation (TRD §5 "HousingPreferences"), one row per
+/// profile. These are WISHES, never property facts — listings (Phase 6) are separate.
+/// Allowed values come from src/lib/housing/catalog.ts via generated CHECK constraints
+/// (`node scripts/generate-housing-sql.mts --sql`). NULL / empty array = not answered.
+/// Money is integer paise (TRD §6) in `currency`.
+model HousingPreferences {
+  id                     String    @id @default(uuid()) @db.Uuid
+  profileId              String    @unique @map("profile_id") @db.Uuid
+  profile                Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  version                Int       @default(1)
+  /// SEEKING_PLACE | HAVE_PLACE
+  context                String    @db.VarChar(20)
+  countryCode            String    @default("IN") @map("country_code") @db.Char(2)
+  /// Region slug (state / union territory).
+  region                 String    @db.VarChar(40)
+  city                   String    @db.VarChar(60)
+  landmark               String?   @db.VarChar(80)
+  maxCommuteKm           Int?      @map("max_commute_km") @db.SmallInt
+  currency               String    @default("INR") @db.Char(3)
+  rentMinMinor           Int?      @map("rent_min_minor")
+  rentMaxMinor           Int?      @map("rent_max_minor")
+  rentBasis              String?   @map("rent_basis") @db.VarChar(12)
+  maxDepositMinor        Int?      @map("max_deposit_minor")
+  maintenanceBudgetMinor Int?      @map("maintenance_budget_minor")
+  utilityBudgetMinor     Int?      @map("utility_budget_minor")
+  accommodationTypes     String[]  @default([]) @map("accommodation_types") @db.VarChar(32)
+  spaceOffered           String?   @map("space_offered") @db.VarChar(32)
+  propertyTypes          String[]  @default([]) @map("property_types") @db.VarChar(32)
+  occupancy              String?   @db.VarChar(32)
+  minBedrooms            Int?      @map("min_bedrooms") @db.SmallInt
+  minBathrooms           Int?      @map("min_bathrooms") @db.SmallInt
+  furnishing             String[]  @default([]) @db.VarChar(32)
+  /// null = amenities not answered; true = "no particular requirements"; false = see rows.
+  amenitiesNoPreference  Boolean?  @map("amenities_no_preference")
+  moveInMode             String?   @map("move_in_mode") @db.VarChar(16)
+  moveInEarliest         DateTime? @map("move_in_earliest") @db.Date
+  moveInLatest           DateTime? @map("move_in_latest") @db.Date
+  leaseDuration          String?   @map("lease_duration") @db.VarChar(16)
+  accessibilityNeeds     String[]  @default([]) @map("accessibility_needs") @db.VarChar(32)
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  localities HousingPreferredLocality[]
+  amenities  HousingAmenityPreference[]
+  settings   HousingPreferenceSetting[]
+
+  @@index([region, city])
+  @@map("housing_preferences")
+}
+
+/// Preferred localities (user-entered area names, PRD §16), ordered. `name_key` is the
+/// normalised name, so the same area can't be added twice. A geocoding provider id can be
+/// added later without changing the shape.
+model HousingPreferredLocality {
+  housingId String             @map("housing_id") @db.Uuid
+  nameKey   String             @map("name_key") @db.VarChar(60)
+  name      String             @db.VarChar(60)
+  position  Int                @db.SmallInt
+  housing   HousingPreferences @relation(fields: [housingId], references: [id], onDelete: Cascade)
+
+  @@id([housingId, nameKey])
+  @@unique([housingId, position])
+  @@index([nameKey])
+  @@map("housing_preferred_localities")
+}
+
+/// Wished-for amenities with an optional importance each (catalog: AMENITIES).
+model HousingAmenityPreference {
+  housingId  String                @map("housing_id") @db.Uuid
+  amenity    String                @db.VarChar(32)
+  importance PreferenceImportance?
+  housing    HousingPreferences    @relation(fields: [housingId], references: [id], onDelete: Cascade)
+
+  @@id([housingId, amenity])
+  @@map("housing_amenity_preferences")
+}
+
+/// Per-field visibility and importance (same enums as lifestyle). Written when a field is
+/// answered (freezing its default visibility), removed when it is cleared.
+model HousingPreferenceSetting {
+  housingId  String                @map("housing_id") @db.Uuid
+  fieldKey   String                @map("field_key") @db.VarChar(40)
+  visibility AnswerVisibility
+  importance PreferenceImportance?
+  updatedAt  DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  housing    HousingPreferences    @relation(fields: [housingId], references: [id], onDelete: Cascade)
+
+  @@id([housingId, fieldKey])
+  @@map("housing_preference_settings")
 }

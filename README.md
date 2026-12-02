@@ -4,11 +4,12 @@
 
 A mobile-first platform for finding compatible roommates and shared accommodation.
 
-**Current state: Phase 4 — lifestyle preferences.**
+**Current state: Phase 5 — housing preferences.**
 
 - Real accounts (Phase 2): sign up, sign in and sign out, with server-side sessions in PostgreSQL.
 - Real profiles (Phase 3): create, edit and preview a profile with interests, a profile photo and a visibility setting.
 - Lifestyle questionnaire (Phase 4): 38 questions in 9 sections, with per-answer visibility and importance. No compatibility score is computed yet.
+- Housing preferences (Phase 5): locations, budget, accommodation and room requirements, amenities, move-in and lease, for people looking for a place or with a place to share. Separate from listings (Phase 6).
 - Every app page and API endpoint is protected on the server.
 - Other people, rooms, matches and messages inside the app are still fictional sample data from Phase 1.
 
@@ -30,8 +31,13 @@ A mobile-first platform for finding compatible roommates and shared accommodatio
   - [data dictionary](docs/phase-4/data-dictionary.md)
   - [API](docs/phase-4/api.md)
   - [database](docs/phase-4/database.md)
+- Phase 5:
+  - [completion report](docs/phase-5/completion-report.md) (includes test results, a manual test walkthrough and Phase 6 readiness)
+  - [data dictionary](docs/phase-5/data-dictionary.md)
+  - [API](docs/phase-5/api.md)
+  - [database](docs/phase-5/database.md)
 - [Phase 1 report](docs/phase-1-report.md) and [design system](docs/design-system.md).
-- [Decision log](docs/decision-log.md): proposed decisions awaiting confirmation (D1–D46).
+- [Decision log](docs/decision-log.md): proposed decisions awaiting confirmation (D1–D54).
 
 ## Getting started
 
@@ -72,6 +78,7 @@ Never commit `.env`. It is git-ignored.
 | `npm run test:integration`                                        | Vitest API tests against a throwaway PostgreSQL with the real migrations                                                                                               |
 | `npm test`                                                        | Both of the above                                                                                                                                                      |
 | `node scripts/generate-lifestyle-sql.mts --prisma\|--sql\|--dict` | Regenerate lifestyle columns, CHECK constraints or the data dictionary from the catalog                                                                                |
+| `node scripts/generate-housing-sql.mts --sql\|--dict`             | Regenerate housing CHECK constraints or the data dictionary from the catalog                                                                                           |
 | `npm run test:e2e`                                                | Playwright on the installed Microsoft Edge against the production build. Run `npm run build` first. Uses its own fresh database on port 54330 and the app on port 3100 |
 
 ## Project layout
@@ -89,8 +96,10 @@ src/
   lib/auth/       Validation schemas, safe redirects, route list, shared types (client + server)
   lib/profile/    Profile catalog, validation, completion, public-view rule (Phase 3)
   lib/lifestyle/  Lifestyle question catalog (single source of truth), validation, summary (Phase 4)
+  lib/housing/    Housing preference catalog (fields, regions, amenities), validation, summary (Phase 5)
+  config/         Brand placeholder; market (country, currency, locale, time zone)
   features/auth/  Login/sign-up forms, session provider, server-side AuthGate
-  features/profile/, features/lifestyle/  Profile wizard/editor, lifestyle questionnaire
+  features/profile/, features/lifestyle/, features/housing/  Profile wizard/editor, lifestyle and housing flows
   components/     Phase 1 design-system primitives and layout
   features/       Page-level client compositions
   data/demo/      SYNTHETIC sample data only (other people, rooms, messages)

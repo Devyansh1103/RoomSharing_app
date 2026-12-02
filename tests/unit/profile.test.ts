@@ -20,25 +20,22 @@ const EMPTY: CompletionInput = {
 };
 
 describe("computeCompletion", () => {
-  it("counts six transparent items (Phase 4 adds lifestyle)", () => {
-    expect(computeCompletion(EMPTY)).toMatchObject({ done: 1, total: 6, percent: 17 });
-    const allButLifestyle = computeCompletion({
+  it("counts seven transparent items (Phase 4 lifestyle, Phase 5 housing)", () => {
+    expect(computeCompletion(EMPTY)).toMatchObject({ done: 1, total: 7, percent: 14 });
+    const base = {
       ...EMPTY,
       bio: "Hi",
       interestCount: 3,
       promptAnswerCount: 1,
-      photo: { moderationStatus: "PENDING" },
+      photo: { moderationStatus: "PENDING" as const },
+    };
+    expect(computeCompletion(base)).toMatchObject({ done: 5, percent: 71 });
+    expect(computeCompletion({ ...base, lifestyleAnswered: true })).toMatchObject({
+      done: 6,
+      percent: 86,
     });
-    expect(allButLifestyle).toMatchObject({ done: 5, percent: 83 });
-    const full = computeCompletion({
-      ...EMPTY,
-      bio: "Hi",
-      interestCount: 3,
-      promptAnswerCount: 1,
-      photo: { moderationStatus: "PENDING" },
-      lifestyleAnswered: true,
-    });
-    expect(full).toMatchObject({ done: 6, percent: 100 });
+    const full = computeCompletion({ ...base, lifestyleAnswered: true, housingAnswered: true });
+    expect(full).toMatchObject({ done: 7, percent: 100 });
     expect(full.items.map((i) => i.id)).toEqual([
       "basics",
       "bio",
@@ -46,6 +43,7 @@ describe("computeCompletion", () => {
       "photo",
       "prompts",
       "lifestyle",
+      "housing",
     ]);
   });
 

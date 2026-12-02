@@ -74,11 +74,17 @@ export function LocationDisplay({
 
 export function BudgetDisplay({ budget, className }: { budget: BudgetRange; className?: string }) {
   const single = budget.min.amountMinor === budget.max.amountMinor;
+  // A zero minimum means "no lower bound" (Phase 5 preferences): show "Up to …".
+  const openEnded = budget.min.amountMinor === 0 && !single;
   return (
     <Fact icon={<Wallet />} className={className}>
       <span className="sr-only">Budget: </span>
       <span className="font-semibold text-ink">
-        {single ? formatMoney(budget.min) : formatBudgetRange(budget)}
+        {openEnded
+          ? `Up to ${formatMoney(budget.max)}`
+          : single
+            ? formatMoney(budget.min)
+            : formatBudgetRange(budget)}
       </span>{" "}
       {rentBasisLabel[budget.basis]}
     </Fact>

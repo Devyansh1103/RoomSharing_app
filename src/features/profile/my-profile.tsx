@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, Home, Pencil, Sparkles, UserRoundPlus } from "lucide-react";
+import { Eye, Home, Pencil, UserRoundPlus } from "lucide-react";
 import { EmptyState } from "@/components/feedback/states";
 import { PageContainer, PageHeader } from "@/components/layout/page";
 import { TagList } from "@/components/product/details";
@@ -12,9 +12,11 @@ import { Card } from "@/components/ui/card";
 import { Tabs } from "@/components/ui/tabs";
 import { useSession } from "@/features/auth/session-provider";
 import { occupationCategoryText, visibilityText } from "@/lib/profile/catalog";
+import type { OwnerHousing } from "@/lib/housing/types";
 import type { OwnerLifestyle } from "@/lib/lifestyle/types";
 import type { OwnerProfile, ProfilePreview } from "@/lib/profile/types";
 import { PublicProfilePreview } from "./components/public-profile-preview";
+import { HousingCard } from "./components/housing-card";
 import { LifestyleCard } from "./components/lifestyle-card";
 
 const photoStatusText = {
@@ -28,10 +30,12 @@ export function MyProfile({
   profile,
   preview,
   lifestyle = null,
+  housing = null,
 }: {
   profile: OwnerProfile | null;
   preview: ProfilePreview | null;
   lifestyle?: OwnerLifestyle | null;
+  housing?: OwnerHousing | null;
 }) {
   const { user } = useSession();
 
@@ -133,15 +137,7 @@ export function MyProfile({
 
         <LifestyleCard lifestyle={lifestyle} visibility={profile.visibility} />
 
-        <Card tone="sage" className="p-5 sm:p-6">
-          <h2 className="flex items-center gap-2 text-heading font-semibold text-ink">
-            <Sparkles aria-hidden="true" className="size-5" />
-            Coming next
-          </h2>
-          <p className="mt-1 text-body-sm text-ink-muted">
-            Housing preferences (areas, budget, move-in date) are being added in the next step.
-          </p>
-        </Card>
+        <HousingCard housing={housing} visibility={profile.visibility} />
       </div>
 
       <div className="space-y-6">

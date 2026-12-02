@@ -141,7 +141,7 @@ export function ProfileEditForm({
     const updated: OwnerProfile = {
       ...saved,
       photo: next,
-      completion: draftCompletion(savedDraft, next, saved.hasLifestyle),
+      completion: draftCompletion(savedDraft, next, saved.hasLifestyle, saved.hasHousing),
     };
     setSaved(updated);
     setProfile(updated);
@@ -155,6 +155,7 @@ export function ProfileEditForm({
       photo ? { ...photo } : null,
       saved.id,
       saved.sharedLifestyleTags,
+      saved.sharedHousing,
     ),
   );
 

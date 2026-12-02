@@ -118,8 +118,8 @@ test("full questionnaire: navigation, progress, skipping, importance, review, pr
   // My profile shows the lifestyle card; the preview card shows lifestyle tags.
   await page.goto("/profile");
   await expect(page.getByRole("link", { name: "Edit lifestyle" })).toBeVisible();
-  // basics + bio + 3 interests + lifestyle = 4 of 6 (no photo, no about-me answer)
-  await expect(page.getByText("Profile 67% complete")).toBeVisible();
+  // basics + bio + 3 interests + lifestyle = 4 of 7 (no photo, about-me answer or housing)
+  await expect(page.getByText("Profile 57% complete")).toBeVisible();
   await page.getByRole("tab", { name: "How others see you" }).click();
   await expect(page.getByRole("article").getByText("Early bird")).toBeVisible();
 

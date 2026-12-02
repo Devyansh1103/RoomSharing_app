@@ -5,12 +5,13 @@ import type { CompletionItem, PhotoModeration, ProfileCompletionResult } from ".
  * Profile completion (decision D35) — one function, used by the API and the forms, so the
  * number is always the same everywhere.
  *
- *   percent = completed items / 6 × 100 (rounded)
+ *   percent = completed items / 7 × 100 (rounded)
  *
  * Items: basics (name + occupation category, required at creation), a bio, at least 3
  * interests, a profile photo (not rejected), at least one about-me answer, and the
  * lifestyle questions (Phase 4: done once the 4 required ones are saved; sensitive
- * questions such as smoking, alcohol, diet or allergies never count).
+ * questions such as smoking, alcohol, diet or allergies never count), and housing
+ * preferences (Phase 5: done once saved — situation, state and city are required).
  *
  * It measures how much someone has chosen to share — it is a suggestion list, not a
  * requirement, a ranking input or a trust/safety score. Optional details that are not
@@ -25,6 +26,8 @@ export interface CompletionInput {
   photo: { moderationStatus: PhotoModeration } | null | undefined;
   /** True once lifestyle answers exist (the required questions are always answered then). */
   lifestyleAnswered?: boolean;
+  /** True once housing preferences exist (Phase 5). */
+  housingAnswered?: boolean;
 }
 
 export function computeCompletion(input: CompletionInput): ProfileCompletionResult {
@@ -54,6 +57,11 @@ export function computeCompletion(input: CompletionInput): ProfileCompletionResu
       id: "lifestyle",
       label: "Answer the lifestyle questions",
       done: Boolean(input.lifestyleAnswered),
+    },
+    {
+      id: "housing",
+      label: "Set your housing preferences",
+      done: Boolean(input.housingAnswered),
     },
   ];
   const done = items.filter((item) => item.done).length;

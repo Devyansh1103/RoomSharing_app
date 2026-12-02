@@ -45,4 +45,8 @@ export type ApiErrorCode =
   // Phase 4: lifestyle
   | "LIFESTYLE_NOT_FOUND"
   | "LIFESTYLE_EXISTS"
-  | "LIFESTYLE_VERSION_CONFLICT";
+  | "LIFESTYLE_VERSION_CONFLICT"
+  // Phase 5: housing preferences
+  | "HOUSING_NOT_FOUND"
+  | "HOUSING_EXISTS"
+  | "HOUSING_VERSION_CONFLICT";

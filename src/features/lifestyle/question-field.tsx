@@ -4,24 +4,36 @@ import { X } from "lucide-react";
 import { useId } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox, Input, RadioGroup } from "@/components/ui/form-controls";
-import {
-  IMPORTANCE_LEVELS,
-  importanceLabel,
-  type Importance,
-  type Question,
-} from "@/lib/lifestyle/catalog";
+import { IMPORTANCE_LEVELS, importanceLabel, type Importance } from "@/lib/lifestyle/catalog";
 import type { AnswerValue, TimeRange } from "@/lib/lifestyle/types";
 import { isAnswered } from "@/lib/lifestyle/values";
 import { cn } from "@/lib/cn";
 
+/**
+ * The minimal question shape this control needs. Lifestyle questions (Phase 4) and
+ * housing choice fields (Phase 5) both satisfy it.
+ */
+export interface ChoiceQuestionLike {
+  key: string;
+  kind: "single" | "multi" | "expectation" | "timeRange";
+  question: string;
+  help?: string;
+  required?: boolean;
+  sensitive?: boolean;
+  importance?: boolean;
+  options?: { value: string; label: string; exclusive?: boolean; retired?: boolean }[];
+}
+
 export interface QuestionFieldProps {
-  question: Question;
+  question: ChoiceQuestionLike;
   value: AnswerValue | null;
   onChange: (value: AnswerValue | null) => void;
   importance: Importance | null;
   onImportanceChange: (value: Importance | null) => void;
   error?: string;
   disabled?: boolean;
+  /** Wording for the importance control (defaults to the roommate wording). */
+  importancePrompt?: string;
 }
 
 /** One questionnaire question, rendered by kind, with an optional importance control. */
@@ -33,6 +45,7 @@ export function QuestionField({
   onImportanceChange,
   error,
   disabled,
+  importancePrompt,
 }: QuestionFieldProps) {
   const id = useId();
   const answered = isAnswered(value);
@@ -62,14 +75,14 @@ export function QuestionField({
           value={typeof value === "string" ? value : ""}
           onChange={(next) => onChange(next)}
           disabled={disabled}
-          options={question.options
+          options={(question.options ?? [])
             .filter((o) => !o.retired)
             .map((o) => ({ value: o.value, label: o.label }))}
         />
       ) : question.kind === "multi" ? (
         <fieldset className="flex flex-col gap-2" disabled={disabled}>
           <legend className="mb-1 text-label font-semibold text-ink">{legend}</legend>
-          {question.options
+          {(question.options ?? [])
             .filter((o) => !o.retired)
             .map((option) => {
               const list = Array.isArray(value) ? value : [];
@@ -86,7 +99,7 @@ export function QuestionField({
                         ? [option.value]
                         : [
                             ...list.filter(
-                              (v) => !question.options.find((o) => o.value === v)?.exclusive,
+                              (v) => !question.options?.find((o) => o.value === v)?.exclusive,
                             ),
                             option.value,
                           ];
@@ -119,7 +132,12 @@ export function QuestionField({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         {question.importance && answered ? (
-          <ImportanceControl value={importance} onChange={onImportanceChange} disabled={disabled} />
+          <ImportanceControl
+            value={importance}
+            onChange={onImportanceChange}
+            disabled={disabled}
+            prompt={importancePrompt}
+          />
         ) : (
           <span />
         )}
@@ -189,19 +207,18 @@ export function ImportanceControl({
   value,
   onChange,
   disabled,
+  prompt = "How much does this matter in a roommate?",
 }: {
   value: Importance | null;
   onChange: (value: Importance | null) => void;
   disabled?: boolean;
+  /** Question wording; lifestyle uses the default, housing asks about the accommodation. */
+  prompt?: string;
 }) {
   return (
-    <div
-      role="group"
-      aria-label="How much does this matter in a roommate?"
-      className="flex flex-col gap-1.5"
-    >
+    <div role="group" aria-label={prompt} className="flex flex-col gap-1.5">
       <span className="text-caption font-semibold text-ink-muted">
-        How much does this matter in a roommate? <span className="font-normal">(optional)</span>
+        {prompt} <span className="font-normal">(optional)</span>
       </span>
       <div className="flex flex-wrap gap-1.5">
         {IMPORTANCE_LEVELS.map((level) => {
