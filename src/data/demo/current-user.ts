@@ -1,0 +1,57 @@
+/* SYNTHETIC SAMPLE DATA — the fictional signed-in user for the UI preview. See ./helpers.ts. */
+import type { CurrentUserProfile } from "@/types/domain";
+import { inr, localities } from "./helpers";
+
+export const demoCurrentUser: CurrentUserProfile = {
+  displayName: "Aanya Rao",
+  age: 25,
+  occupation: { category: "working_professional", title: "UX researcher" },
+  bio: "Moving across town for a new role. I like a tidy kitchen, early mornings, and long weekend walks. Looking for a calm, friendly flat.",
+  modes: ["seeking_room", "seeking_flatmate"],
+  preferredLocalities: [localities.banyanPark, localities.lakeview, localities.oldMill],
+  budget: { min: inr(11000), max: inr(16000), basis: "per_person" },
+  moveInFrom: "2027-01-05",
+  stayDuration: "12+ months",
+  roomTypes: ["private_room", "studio"],
+  lifestyle: {
+    sleep: "early",
+    cleanliness: "tidy",
+    noise: "quiet",
+    guests: "rare",
+    smoking: "no",
+    alcohol: "occasionally",
+    food: "mixed",
+    cooking: "often",
+    pets: "no_preference",
+    social: "balanced",
+    work: "hybrid",
+  },
+  lifestyleVisibility: {
+    sleep: "discovery",
+    cleanliness: "discovery",
+    noise: "discovery",
+    guests: "matches",
+    smoking: "discovery",
+    alcohol: "matches",
+    food: "discovery",
+    cooking: "discovery",
+    pets: "discovery",
+    social: "matches",
+    work: "private",
+  },
+  interests: ["Cooking", "Walking", "Reading", "Board games", "Podcasts"],
+  verification: [
+    { type: "email", status: "not_started" },
+    { type: "phone", status: "not_started" },
+    { type: "identity", status: "not_started" },
+  ],
+  completion: [
+    { id: "basics", label: "Add your basics", done: true },
+    { id: "bio", label: "Write a short bio", done: true },
+    { id: "lifestyle", label: "Answer lifestyle questions", done: true },
+    { id: "housing", label: "Set housing preferences", done: true },
+    { id: "photos", label: "Add profile photos", done: false },
+    { id: "verify", label: "Verify email and phone", done: false },
+  ],
+  portraitTone: 2,
+};
