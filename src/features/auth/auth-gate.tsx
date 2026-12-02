@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { loginPathFor } from "@/lib/auth/redirect";
 import { REQUESTED_PATH_HEADER } from "@/lib/auth/routes";
 import { getCurrentUser } from "@/server/auth/current-user";
+import { getProfileSummary } from "@/server/profile/service";
 import { SessionProvider } from "./session-provider";
 
 /**
@@ -19,5 +20,10 @@ export async function AuthGate({ children }: { children: ReactNode }) {
     const requested = (await headers()).get(REQUESTED_PATH_HEADER) ?? "/home";
     redirect(loginPathFor(requested, result.reason === "missing" ? undefined : "expired"));
   }
-  return <SessionProvider initialUser={result.user}>{children}</SessionProvider>;
+  const profile = await getProfileSummary(result.user.id);
+  return (
+    <SessionProvider initialUser={result.user} initialProfile={profile}>
+      {children}
+    </SessionProvider>
+  );
 }

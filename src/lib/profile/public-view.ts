@@ -1,0 +1,61 @@
+import {
+  PROMPT_KEYS,
+  promptQuestion,
+  type OccupationCategoryValue,
+  type ProfileVisibilityValue,
+  type PromptKey,
+} from "./catalog";
+import type { InterestOption, PhotoModeration, PublicPhoto, PublicProfile } from "./types";
+
+/**
+ * The single rule for what other members may see of a profile (decision D32). Used by
+ * the public API, the owner's preview API and the in-form preview of unsaved edits, so
+ * all three always agree.
+ */
+export interface PublicViewSource {
+  id: string;
+  displayName: string;
+  occupationCategory: OccupationCategoryValue;
+  occupationTitle: string | null;
+  bio: string | null;
+  prompts: Partial<Record<PromptKey, string | null>>;
+  interests: InterestOption[];
+  photo: (PublicPhoto & { moderationStatus: PhotoModeration }) | null;
+  visibility: ProfileVisibilityValue;
+}
+
+/** Returns null when nobody else may see the profile (Hidden). */
+export function buildPublicProfile(source: PublicViewSource): PublicProfile | null {
+  if (source.visibility === "HIDDEN") return null;
+  const limited = source.visibility === "LIMITED";
+  const photo =
+    source.photo && source.photo.moderationStatus === "APPROVED"
+      ? { url: source.photo.url, width: source.photo.width, height: source.photo.height }
+      : null;
+  return {
+    id: source.id,
+    displayName: source.displayName,
+    occupationCategory: source.occupationCategory,
+    occupationTitle: limited ? null : source.occupationTitle,
+    bio: limited ? null : source.bio,
+    prompts: limited
+      ? []
+      : PROMPT_KEYS.filter((key) => source.prompts[key]).map((key) => ({
+          key,
+          question: promptQuestion[key],
+          answer: source.prompts[key] as string,
+        })),
+    interests: source.interests,
+    photo,
+    detailsRestricted: limited,
+  };
+}
+
+/** Why the owner's photo is or isn't visible to others. */
+export function photoNotice(
+  photo: { moderationStatus: PhotoModeration } | null,
+): "none" | "visible" | "pending-review" | "rejected" {
+  if (!photo) return "none";
+  if (photo.moderationStatus === "APPROVED") return "visible";
+  return photo.moderationStatus === "REJECTED" ? "rejected" : "pending-review";
+}

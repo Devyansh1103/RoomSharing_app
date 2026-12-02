@@ -13,12 +13,38 @@ import {
   VerificationBadges,
   lifestyleTags,
 } from "./details";
-import { PortraitPlaceholder } from "./placeholders";
+import { ProfilePortrait } from "./profile-portrait";
 
 export type RoommateDecisionState = "interested" | "passed" | undefined;
 
+/**
+ * What the card can show. Housing, lifestyle, verification and fit sections are optional:
+ * real profiles (Phase 3) don't have them yet, and the card simply leaves them out.
+ * Sample `RoommateProfile` data still satisfies this type unchanged.
+ */
+export type RoommateCardData = Pick<
+  RoommateProfile,
+  "id" | "displayName" | "occupation" | "bio" | "interests" | "portraitTone"
+> &
+  Partial<
+    Pick<
+      RoommateProfile,
+      | "age"
+      | "modes"
+      | "preferredLocalities"
+      | "budget"
+      | "moveInFrom"
+      | "lifestyle"
+      | "verification"
+      | "compatibility"
+    >
+  > & {
+    /** Visible photo URL, if the viewer may see one. */
+    photoUrl?: string | null;
+  };
+
 export interface RoommateProfileCardProps {
-  profile: RoommateProfile;
+  profile: RoommateCardData;
   /** "feature": the one-at-a-time discovery card. "compact": grid and previews. */
   variant?: "feature" | "compact";
   decision?: RoommateDecisionState;
@@ -61,7 +87,8 @@ export function RoommateProfileCard({
       )}
     >
       <div className="relative">
-        <PortraitPlaceholder
+        <ProfilePortrait
+          src={profile.photoUrl}
           tone={profile.portraitTone}
           className={feature ? "aspect-[16/10] sm:aspect-[16/9]" : "aspect-[16/9]"}
         />
@@ -69,7 +96,7 @@ export function RoommateProfileCard({
           <Badge tone="coral" icon={<UserRound />}>
             Person
           </Badge>
-          {!hideCompatibility && (
+          {!hideCompatibility && profile.compatibility && (
             <CompatibilityRing estimate={profile.compatibility} size="sm" onImage />
           )}
         </div>
@@ -95,37 +122,53 @@ export function RoommateProfileCard({
             )}
           </Heading>
           <p className="text-body-sm text-ink-muted">
-            {profile.occupation.title}
-            <span className="sr-only">
-              {" "}
-              ({occupationCategoryLabel[profile.occupation.category]})
-            </span>
+            {profile.occupation.title ? (
+              <>
+                {profile.occupation.title}
+                <span className="sr-only">
+                  {" "}
+                  ({occupationCategoryLabel[profile.occupation.category]})
+                </span>
+              </>
+            ) : (
+              occupationCategoryLabel[profile.occupation.category]
+            )}
           </p>
-          <p className="mt-1 text-caption font-medium text-coral-700">
-            {profile.modes.map((mode) => userModeLabel[mode]).join(" · ")}
-          </p>
+          {profile.modes && profile.modes.length > 0 && (
+            <p className="mt-1 text-caption font-medium text-coral-700">
+              {profile.modes.map((mode) => userModeLabel[mode]).join(" · ")}
+            </p>
+          )}
         </div>
 
-        <p className={cn("text-body-sm text-ink", feature ? "line-clamp-3" : "line-clamp-2")}>
-          {profile.bio}
-        </p>
+        {profile.bio && (
+          <p className={cn("text-body-sm text-ink", feature ? "line-clamp-3" : "line-clamp-2")}>
+            {profile.bio}
+          </p>
+        )}
 
-        <div className="flex flex-col gap-1.5">
-          <LocationDisplay localities={profile.preferredLocalities} />
-          <BudgetDisplay budget={profile.budget} />
-          <MoveInDisplay date={profile.moveInFrom} />
-        </div>
+        {(profile.preferredLocalities || profile.budget || profile.moveInFrom) && (
+          <div className="flex flex-col gap-1.5">
+            {profile.preferredLocalities && (
+              <LocationDisplay localities={profile.preferredLocalities} />
+            )}
+            {profile.budget && <BudgetDisplay budget={profile.budget} />}
+            {profile.moveInFrom && <MoveInDisplay date={profile.moveInFrom} />}
+          </div>
+        )}
 
-        <TagList
-          label="Lifestyle"
-          kind="lifestyle"
-          items={lifestyleTags(profile.lifestyle)}
-          limit={feature ? 5 : 3}
-        />
-        {feature && (
+        {profile.lifestyle && (
+          <TagList
+            label="Lifestyle"
+            kind="lifestyle"
+            items={lifestyleTags(profile.lifestyle)}
+            limit={feature ? 5 : 3}
+          />
+        )}
+        {feature && profile.interests.length > 0 && (
           <TagList label="Interests" kind="interest" items={profile.interests} limit={4} />
         )}
-        <VerificationBadges checks={profile.verification} />
+        {profile.verification && <VerificationBadges checks={profile.verification} />}
 
         {hasActions && (
           <div className={cn("mt-auto grid grid-cols-2 gap-2", feature ? "pt-3" : "pt-2")}>

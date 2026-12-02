@@ -11,31 +11,18 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import {
-  demoCurrentUser,
-  demoListings,
-  demoMatches,
-  demoRoommates,
-  findDemoRoommate,
-} from "@/data/demo";
+import { demoListings, demoMatches, demoRoommates, findDemoRoommate } from "@/data/demo";
 import { useSession } from "@/features/auth/session-provider";
 import { useDemoSession } from "@/features/demo-session/demo-session";
 import { useListingPreviews } from "@/features/rooms/listing-previews";
 import { formatDate } from "@/lib/format";
-import type { ProfileCompletionStep } from "@/types/domain";
-
-const newUserSteps: ProfileCompletionStep[] = demoCurrentUser.completion.map((step) => ({
-  ...step,
-  done: step.id === "basics",
-}));
 
 export function HomeDashboard() {
   const { persona, setPersona } = useDemoSession();
   const previews = useListingPreviews();
   const isNew = persona === "new";
-  const { user } = useSession();
-  const firstName = user.fullName.split(" ")[0];
-  const steps = isNew ? newUserSteps : demoCurrentUser.completion;
+  const { user, profile } = useSession();
+  const firstName = profile?.displayName ?? user.fullName.split(" ")[0];
   const suggested = demoListings.slice(0, 2);
 
   return (
@@ -171,10 +158,23 @@ export function HomeDashboard() {
         <aside className="space-y-4" aria-label="Your progress">
           <Card className="p-5">
             <h2 className="mb-4 text-subheading font-semibold text-ink">Your profile</h2>
-            <ProfileCompletion steps={steps} singleColumn />
-            <ButtonLink href="/profile" variant="soft" fullWidth className="mt-5">
-              Go to my profile
-            </ButtonLink>
+            {profile ? (
+              <>
+                <ProfileCompletion steps={profile.completion.items} singleColumn />
+                <ButtonLink href="/profile" variant="soft" fullWidth className="mt-5">
+                  Go to my profile
+                </ButtonLink>
+              </>
+            ) : (
+              <>
+                <p className="text-body-sm text-ink-muted">
+                  Create your profile so others can get to know you. It only takes a few minutes.
+                </p>
+                <ButtonLink href="/profile/setup" fullWidth className="mt-5">
+                  Create your profile
+                </ButtonLink>
+              </>
+            )}
           </Card>
 
           <Card className="p-5">

@@ -25,7 +25,10 @@ export function setupTestDatabase() {
   });
   beforeEach(async () => {
     resetAllLimitersForTests();
-    await getDb().$executeRawUnsafe('TRUNCATE TABLE "sessions", "users" CASCADE');
+    // Cascades to profiles and their children. media_objects has no FK (storage driver)
+    // and TRUNCATE skips the delete trigger, so it is cleared explicitly.
+    await getDb().$executeRawUnsafe('TRUNCATE TABLE "sessions", "users", "media_objects" CASCADE');
+    await getDb().interest.updateMany({ data: { isActive: true } });
   });
   afterAll(async () => {
     await resetDbForTests();
@@ -35,7 +38,7 @@ export function setupTestDatabase() {
 interface RequestOptions {
   method?: string;
   body?: unknown;
-  rawBody?: string;
+  rawBody?: string | Uint8Array;
   cookie?: string;
   headers?: Record<string, string>;
   ip?: string;
@@ -54,7 +57,8 @@ export function apiRequest(path: string, options: RequestOptions = {}): NextRequ
       (options.body !== undefined || options.rawBody !== undefined ? "POST" : "GET"),
     headers,
     body:
-      options.rawBody ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
+      (options.rawBody as BodyInit | undefined) ??
+      (options.body !== undefined ? JSON.stringify(options.body) : undefined),
   });
 }
 
@@ -84,4 +88,19 @@ export function sessionCookie(response: Response): ParsedCookie | undefined {
 
 export async function json(response: Response): Promise<Record<string, unknown>> {
   return (await response.json()) as Record<string, unknown>;
+}
+
+/** Registers a fresh account and returns its session cookie value and user id. */
+export async function newSignedInUser(tag: string): Promise<{ cookie: string; userId: string }> {
+  const { POST: register } = await import("@/app/api/auth/register/route");
+  const response = await register(
+    apiRequest("/api/auth/register", {
+      body: { ...VALID, fullName: `Person ${tag}`, email: `${tag}@example.com` },
+      ip: `198.18.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`,
+    }),
+    undefined,
+  );
+  if (response.status !== 201) throw new Error(`register failed: ${response.status}`);
+  const body = (await response.json()) as { user: { id: string } };
+  return { cookie: sessionCookie(response)!.value, userId: body.user.id };
 }

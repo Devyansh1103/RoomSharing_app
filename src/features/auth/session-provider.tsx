@@ -17,6 +17,7 @@ import { Modal } from "@/components/ui/modal";
 import { useToast } from "@/components/ui/toast";
 import { loginPathFor } from "@/lib/auth/redirect";
 import type { PublicUser } from "@/lib/auth/types";
+import type { OwnerProfile, ProfileSummary } from "@/lib/profile/types";
 import { getJson, postJson } from "./api-client";
 
 /**
@@ -32,6 +33,10 @@ export type SessionStatus = "authenticated" | "expired" | "signing-out";
 
 export interface SessionContextValue {
   user: PublicUser;
+  /** The signed-in user's own profile summary (null until they create a profile). */
+  profile: ProfileSummary | null;
+  /** Call after creating or editing the profile so the app chrome updates at once. */
+  setProfile: (profile: OwnerProfile | ProfileSummary | null) => void;
   status: SessionStatus;
   /** True while a background re-check is in flight. */
   checking: boolean;
@@ -45,14 +50,32 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 const RECHECK_INTERVAL_MS = 5 * 60 * 1000;
 const MIN_GAP_MS = 15 * 1000;
 
+export function toProfileSummary(profile: OwnerProfile | ProfileSummary): ProfileSummary {
+  if ("photoUrl" in profile) return profile;
+  return {
+    displayName: profile.displayName,
+    photoUrl:
+      profile.photo && profile.photo.moderationStatus !== "REJECTED" ? profile.photo.url : null,
+    completion: profile.completion,
+  };
+}
+
 export function SessionProvider({
   initialUser,
+  initialProfile = null,
   children,
 }: {
   initialUser: PublicUser;
+  initialProfile?: ProfileSummary | null;
   children: ReactNode;
 }) {
   const [user, setUser] = useState(initialUser);
+  const [profile, setProfileState] = useState<ProfileSummary | null>(initialProfile);
+  const setProfile = useCallback(
+    (next: OwnerProfile | ProfileSummary | null) =>
+      setProfileState(next ? toProfileSummary(next) : null),
+    [],
+  );
   const [status, setStatus] = useState<SessionStatus>("authenticated");
   const [checking, setChecking] = useState(false);
   const lastCheck = useRef(0);
@@ -120,13 +143,15 @@ export function SessionProvider({
   const value = useMemo<SessionContextValue>(
     () => ({
       user,
+      profile,
+      setProfile,
       status,
       checking,
       isAuthenticated: status === "authenticated",
       revalidate,
       logout,
     }),
-    [user, status, checking, revalidate, logout],
+    [user, profile, setProfile, status, checking, revalidate, logout],
   );
 
   const signInAgain = () => {

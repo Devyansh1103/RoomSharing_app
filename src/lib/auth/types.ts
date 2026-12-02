@@ -13,7 +13,7 @@ export interface PublicUser {
   createdAt: string;
 }
 
-/** Error envelope returned by every /api/auth endpoint. */
+/** Error envelope returned by every API endpoint. */
 export interface ApiErrorBody {
   error: {
     code: ApiErrorCode;
@@ -34,4 +34,11 @@ export type ApiErrorCode =
   | "UNAUTHENTICATED"
   | "RATE_LIMITED"
   | "SERVICE_UNAVAILABLE"
-  | "INTERNAL_ERROR";
+  | "INTERNAL_ERROR"
+  // Phase 3: profiles and photos
+  | "PROFILE_NOT_FOUND"
+  | "PROFILE_EXISTS"
+  | "PROFILE_VERSION_CONFLICT"
+  | "PAYLOAD_TOO_LARGE"
+  | "INVALID_IMAGE"
+  | "NOT_FOUND";

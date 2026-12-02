@@ -1,221 +1,189 @@
 "use client";
 
-import { Eye, Lock, Pencil, UsersRound } from "lucide-react";
-import type { ReactNode } from "react";
-import { DemoNotice, LaterPhaseButton } from "@/components/feedback/preview-notices";
+import { Eye, Home, Pencil, Sparkles, UserRoundPlus } from "lucide-react";
+import { EmptyState } from "@/components/feedback/states";
 import { PageContainer, PageHeader } from "@/components/layout/page";
-import {
-  BudgetDisplay,
-  LocationDisplay,
-  MoveInDisplay,
-  TagList,
-  lifestyleEntries,
-} from "@/components/product/details";
-import { PortraitPlaceholder } from "@/components/product/placeholders";
+import { TagList } from "@/components/product/details";
 import { ProfileCompletion } from "@/components/product/profile-completion";
-import { RoommateProfileCard } from "@/components/product/roommate-card";
+import { ProfilePortrait } from "@/components/product/profile-portrait";
 import { Badge } from "@/components/ui/badge";
+import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs } from "@/components/ui/tabs";
-import { demoCurrentUser } from "@/data/demo";
-import {
-  occupationCategoryLabel,
-  roomTypeLabel,
-  userModeLabel,
-  verificationMeta,
-  visibilityLabel,
-} from "@/lib/labels";
-import type {
-  Lifestyle,
-  LifestyleKey,
-  RoommateProfile,
-  VerificationStatus,
-  Visibility,
-} from "@/types/domain";
+import { useSession } from "@/features/auth/session-provider";
+import { occupationCategoryText, visibilityText } from "@/lib/profile/catalog";
+import type { OwnerProfile, ProfilePreview } from "@/lib/profile/types";
+import { PublicProfilePreview } from "./components/public-profile-preview";
 
-const visibilityIcon: Record<Visibility, ReactNode> = {
-  discovery: <Eye />,
-  matches: <UsersRound />,
-  private: <Lock />,
-};
+const photoStatusText = {
+  PENDING: { tone: "warning", text: "Photo waiting for review" },
+  APPROVED: { tone: "success", text: "Photo visible to others" },
+  REJECTED: { tone: "danger", text: "Photo not approved" },
+} as const;
 
-const verificationStatusLabel: Record<VerificationStatus, string> = {
-  not_started: "Not started",
-  pending: "In progress",
-  verified: "Verified",
-  expired: "Expired",
-};
+/** My profile: the owner's private view and "How others see you". */
+export function MyProfile({
+  profile,
+  preview,
+}: {
+  profile: OwnerProfile | null;
+  preview: ProfilePreview | null;
+}) {
+  const { user } = useSession();
 
-/** Only answers marked "discovery" are shown on the public card (KB §6, PRD §8.2). */
-function publicLifestyle(): Lifestyle {
-  const user = demoCurrentUser;
-  const entries = (Object.keys(user.lifestyle) as LifestyleKey[]).filter(
-    (key) => (user.lifestyleVisibility[key] ?? "private") === "discovery",
-  );
-  return Object.fromEntries(entries.map((key) => [key, user.lifestyle[key]])) as Lifestyle;
-}
+  if (!profile || !preview) {
+    return (
+      <PageContainer>
+        <PageHeader
+          title="My profile"
+          description="How you introduce yourself to potential roommates."
+        />
+        <EmptyState
+          className="mt-8"
+          icon={<UserRoundPlus />}
+          title="You haven't created your profile yet"
+          description="It takes a few minutes. Only your name and what you do are required, and you choose who can see it."
+          action={<ButtonLink href="/profile/setup">Create your profile</ButtonLink>}
+        />
+      </PageContainer>
+    );
+  }
 
-function publicCardProfile(): RoommateProfile {
-  const user = demoCurrentUser;
-  return {
-    id: "me",
-    displayName: user.displayName,
-    age: user.age,
-    occupation: user.occupation,
-    bio: user.bio,
-    modes: user.modes,
-    preferredLocalities: user.preferredLocalities,
-    budget: user.budget,
-    moveInFrom: user.moveInFrom,
-    stayDuration: user.stayDuration,
-    lifestyle: publicLifestyle(),
-    interests: user.interests,
-    verification: user.verification,
-    compatibility: { score: 0, highlights: [], differences: [], isSample: true },
-    portraitTone: user.portraitTone,
-  };
-}
-
-export function MyProfile() {
-  const user = demoCurrentUser;
+  const todo = profile.completion.items.filter((item) => !item.done);
 
   const overview = (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="min-w-0 space-y-6">
         <Card className="p-5 sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-            <PortraitPlaceholder
-              tone={user.portraitTone}
+            <ProfilePortrait
+              src={
+                profile.photo && profile.photo.moderationStatus !== "REJECTED"
+                  ? profile.photo.url
+                  : null
+              }
+              sizes="96px"
               className="size-24 shrink-0 rounded-full"
             />
             <div className="min-w-0">
-              <h2 className="font-display text-title font-semibold text-ink">
-                {user.displayName}
-                {user.age !== undefined && (
-                  <span className="font-sans text-heading font-normal text-ink-muted">
-                    , {user.age}
-                  </span>
-                )}
+              <h2 className="font-display text-title font-semibold break-words text-ink">
+                {profile.displayName}
               </h2>
               <p className="text-body-sm text-ink-muted">
-                {user.occupation.title} · {occupationCategoryLabel[user.occupation.category]}
+                {[profile.occupationTitle, occupationCategoryText[profile.occupationCategory]]
+                  .filter(Boolean)
+                  .join(" · ")}
               </p>
-              <ul aria-label="What you're looking for" className="mt-2 flex flex-wrap gap-1.5">
-                {user.modes.map((mode) => (
-                  <li key={mode}>
-                    <Badge tone="coral">{userModeLabel[mode]}</Badge>
-                  </li>
-                ))}
-              </ul>
+              {profile.photo && (
+                <Badge tone={photoStatusText[profile.photo.moderationStatus].tone} className="mt-2">
+                  {photoStatusText[profile.photo.moderationStatus].text}
+                </Badge>
+              )}
             </div>
           </div>
-          <p className="mt-5 text-body text-ink">{user.bio}</p>
-          <p className="mt-3 text-caption text-ink-muted">
-            Profile photos arrive with moderated media upload in a later phase.
-          </p>
+          {profile.bio ? (
+            <p className="mt-5 text-body whitespace-pre-line text-ink">{profile.bio}</p>
+          ) : (
+            <p className="mt-5 text-body-sm text-ink-muted">
+              No bio yet.{" "}
+              <a
+                href="/profile/edit#about-title"
+                className="font-semibold text-primary-700 underline"
+              >
+                Add a few lines
+              </a>
+            </p>
+          )}
         </Card>
+
+        {profile.prompts.length > 0 && (
+          <Card className="p-5 sm:p-6">
+            <h2 className="text-heading font-semibold text-ink">About me</h2>
+            <dl className="mt-3 flex flex-col gap-4">
+              {profile.prompts.map((prompt) => (
+                <div key={prompt.key}>
+                  <dt className="text-label font-semibold text-ink">{prompt.question}</dt>
+                  <dd className="mt-1 text-body-sm whitespace-pre-line text-ink-muted">
+                    {prompt.answer}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+        )}
 
         <Card className="p-5 sm:p-6">
           <h2 className="text-heading font-semibold text-ink">Interests</h2>
           <div className="mt-3">
-            <TagList label="Interests" kind="interest" items={user.interests} />
+            {profile.interests.length > 0 ? (
+              <TagList
+                label="Interests"
+                kind="interest"
+                items={profile.interests.map((interest) => interest.label)}
+              />
+            ) : (
+              <p className="text-body-sm text-ink-muted">No interests chosen yet.</p>
+            )}
           </div>
         </Card>
 
-        <Card className="p-5 sm:p-6">
-          <h2 className="text-heading font-semibold text-ink">Lifestyle</h2>
-          <p className="mt-0.5 text-body-sm text-ink-muted">
-            Each answer has its own visibility. Only &ldquo;Shown in discovery&rdquo; answers appear
-            on your public card.
+        <Card tone="sage" className="p-5 sm:p-6">
+          <h2 className="flex items-center gap-2 text-heading font-semibold text-ink">
+            <Sparkles aria-hidden="true" className="size-5" />
+            Coming next
+          </h2>
+          <p className="mt-1 text-body-sm text-ink-muted">
+            Lifestyle questions (sleep, cleanliness, guests and more) and housing preferences
+            (areas, budget, move-in date) are being added in the next steps. Each answer will have
+            its own visibility setting.
           </p>
-          <dl className="mt-4 divide-y divide-line">
-            {lifestyleEntries(user.lifestyle).map((entry) => {
-              const visibility = user.lifestyleVisibility[entry.key] ?? "private";
-              return (
-                <div
-                  key={entry.key}
-                  className="grid grid-cols-1 gap-1 py-3 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-center sm:gap-4"
-                >
-                  <dt className="text-body-sm text-ink-muted">{entry.label}</dt>
-                  <dd className="text-body-sm font-medium text-ink">{entry.value}</dd>
-                  <dd>
-                    <Badge
-                      tone={
-                        visibility === "discovery"
-                          ? "primary"
-                          : visibility === "matches"
-                            ? "sage"
-                            : "neutral"
-                      }
-                      icon={visibilityIcon[visibility]}
-                    >
-                      {visibilityLabel[visibility]}
-                    </Badge>
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
         </Card>
       </div>
 
       <div className="space-y-6">
         <Card className="p-5">
           <h2 className="mb-4 text-subheading font-semibold text-ink">Profile completion</h2>
-          <ProfileCompletion steps={user.completion} singleColumn />
+          <ProfileCompletion steps={profile.completion.items} singleColumn />
+          <p className="mt-4 text-caption text-ink-muted">
+            {todo.length === 0
+              ? "Nice — your profile has everything we suggest."
+              : "Suggestions only. Nothing here is required, and it isn't a rating or trust score."}
+          </p>
         </Card>
 
         <Card className="p-5">
-          <h2 className="text-subheading font-semibold text-ink">Housing preferences</h2>
-          <div className="mt-3 flex flex-col gap-2">
-            <LocationDisplay localities={user.preferredLocalities} />
-            <BudgetDisplay budget={user.budget} />
-            <MoveInDisplay date={user.moveInFrom} />
-            <p className="text-body-sm text-ink-muted">Planned stay: {user.stayDuration}</p>
-            <p className="text-body-sm text-ink-muted">
-              Room types: {user.roomTypes.map((type) => roomTypeLabel[type]).join(", ")}
-            </p>
-          </div>
+          <h2 className="text-subheading font-semibold text-ink">Who can see your profile</h2>
+          <p className="mt-2 flex items-center gap-2 text-body-sm font-semibold text-ink">
+            <Eye aria-hidden="true" className="size-4" />
+            {visibilityText[profile.visibility].label}
+          </p>
+          <p className="mt-1 text-body-sm text-ink-muted">
+            {visibilityText[profile.visibility].detail}
+          </p>
+          <ButtonLink href="/profile/edit#privacy-title" variant="soft" size="sm" className="mt-4">
+            Change visibility
+          </ButtonLink>
         </Card>
 
         <Card className="p-5">
-          <h2 className="text-subheading font-semibold text-ink">Verification</h2>
+          <h2 className="text-subheading font-semibold text-ink">Account</h2>
           <ul className="mt-3 divide-y divide-line">
-            {user.verification.map((check) => (
-              <li key={check.type} className="flex items-center justify-between gap-3 py-2.5">
-                <span className="text-body-sm text-ink">{verificationMeta[check.type].name}</span>
-                <Badge tone={check.status === "verified" ? "success" : "neutral"}>
-                  {verificationStatusLabel[check.status]}
-                </Badge>
-              </li>
-            ))}
+            <li className="flex items-center justify-between gap-3 py-2.5">
+              <span className="text-body-sm text-ink">Email</span>
+              <Badge tone={user.emailVerified ? "success" : "neutral"}>
+                {user.emailVerified ? "Verified" : "Not verified yet"}
+              </Badge>
+            </li>
+            <li className="flex items-center justify-between gap-3 py-2.5">
+              <span className="text-body-sm text-ink">Identity</span>
+              <Badge tone="neutral">Not started</Badge>
+            </li>
           </ul>
           <p className="mt-3 text-caption text-ink-muted">
-            Verification arrives with accounts. Other people only ever see which checks are complete
-            — never your documents, email or phone number.
+            Your email and account details are private and never appear on your profile.
           </p>
         </Card>
       </div>
-    </div>
-  );
-
-  const publicPreview = (
-    <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] md:items-start">
-      <RoommateProfileCard
-        profile={publicCardProfile()}
-        variant="feature"
-        hideCompatibility
-        headingLevel="h2"
-      />
-      <Card tone="sage" className="p-5">
-        <h2 className="text-subheading font-semibold text-ink">What others can see</h2>
-        <ul className="mt-2 list-disc space-y-1.5 pl-5 text-body-sm text-ink-muted">
-          <li>Your name, age, occupation, bio, interests and preferred areas.</li>
-          <li>Lifestyle answers you&apos;ve marked &ldquo;Shown in discovery&rdquo;.</li>
-          <li>Each viewer sees their own fit estimate with you.</li>
-          <li>Never shown: your email, phone number, exact address or ID documents.</li>
-        </ul>
-      </Card>
     </div>
   );
 
@@ -223,26 +191,39 @@ export function MyProfile() {
     <PageContainer>
       <PageHeader
         title="My profile"
-        description="How you describe yourself and what you're looking for."
+        description="How you introduce yourself to potential roommates."
         actions={
-          <LaterPhaseButton
-            feature="Editing your profile"
+          <ButtonLink
+            href="/profile/edit"
             variant="secondary"
             leadingIcon={<Pencil aria-hidden="true" className="size-4" />}
           >
             Edit profile
-          </LaterPhaseButton>
+          </ButtonLink>
         }
       />
-      <DemoNotice className="mt-4">This profile belongs to a fictional sample user.</DemoNotice>
       <Tabs
         className="mt-6"
         label="Profile views"
         tabs={[
           { id: "overview", label: "Your profile", content: overview },
-          { id: "public", label: "How others see you", content: publicPreview },
+          {
+            id: "public",
+            label: "How others see you",
+            content: (
+              <PublicProfilePreview
+                profile={preview.asSeenByMembers}
+                visibility={preview.visibility}
+                photoNotice={preview.photoNotice}
+              />
+            ),
+          },
         ]}
       />
+      <p className="mt-8 flex items-center gap-2 text-caption text-ink-muted">
+        <Home aria-hidden="true" className="size-4" />
+        Discovery, matches and messages elsewhere in the app still use sample people for now.
+      </p>
     </PageContainer>
   );
 }

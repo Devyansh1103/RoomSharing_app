@@ -114,7 +114,11 @@ export function SideNavigation() {
 
       <div className="border-t border-line p-2 lg:p-3">
         <SideAccount />
-        <Tooltip content="Sample data — nothing is saved" side="right" className="w-full lg:hidden">
+        <Tooltip
+          content="Other people and rooms are sample data"
+          side="right"
+          className="w-full lg:hidden"
+        >
           <button
             type="button"
             onClick={() => setInfoOpen(true)}
@@ -133,7 +137,7 @@ export function SideNavigation() {
           <span>
             <span className="block text-label font-semibold text-warning-700">Design preview</span>
             <span className="block text-caption text-warning-700">
-              Sample data only. Nothing is saved. Learn more
+              Other people and rooms are samples. Learn more
             </span>
           </span>
         </button>
@@ -145,11 +149,16 @@ export function SideNavigation() {
 
 /** Signed-in account summary + sign out, at the foot of the sidebar / rail. */
 function SideAccount() {
-  const { user, status, logout } = useSession();
+  const { user, profile, status, logout } = useSession();
   const signingOut = status === "signing-out";
   return (
     <div className="mb-2 flex flex-col items-center gap-1 lg:mb-3 lg:flex-row lg:gap-3 lg:px-1">
-      <Avatar name={user.fullName} size="sm" className="hidden lg:inline-flex" />
+      <Avatar
+        name={profile?.displayName ?? user.fullName}
+        src={profile?.photoUrl}
+        size="sm"
+        className="hidden lg:inline-flex"
+      />
       <div className="hidden min-w-0 flex-1 lg:block">
         <p className="truncate text-label font-semibold text-ink">{user.fullName}</p>
         <p className="truncate text-caption text-ink-muted">{user.email}</p>
@@ -182,7 +191,7 @@ function SideAccount() {
 
 export function MobileTopBar() {
   const [infoOpen, setInfoOpen] = useState(false);
-  const { user, status, logout } = useSession();
+  const { user, profile, status, logout } = useSession();
   const secondary = navItems.filter((item) => !item.mobileBar);
 
   return (
@@ -231,7 +240,11 @@ export function MobileTopBar() {
               className="inline-flex size-11 items-center justify-center rounded-full"
               {...props}
             >
-              <Avatar name={user.fullName} size="sm" />
+              <Avatar
+                name={profile?.displayName ?? user.fullName}
+                src={profile?.photoUrl}
+                size="sm"
+              />
             </button>
           )}
         />

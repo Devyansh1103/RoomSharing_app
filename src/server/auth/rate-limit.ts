@@ -97,6 +97,8 @@ export const limiters = {
   loginAttemptsPerIp: new FixedWindowLimiter({ limit: 30, windowMs: FIFTEEN_MINUTES }),
   /** Account creations per client IP. */
   registrationsPerIp: new FixedWindowLimiter({ limit: 10, windowMs: ONE_HOUR }),
+  /** Profile photo uploads per user (TRD §9: rate-limit uploads). */
+  photoUploadsPerUser: new FixedWindowLimiter({ limit: 20, windowMs: ONE_HOUR }),
 };
 
 export function resetAllLimitersForTests() {

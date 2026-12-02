@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { cn } from "@/lib/cn";
 import { initials } from "@/lib/format";
 import { portraitTone } from "@/lib/tones";
@@ -17,6 +18,11 @@ export interface AvatarProps {
   tone?: number;
   size?: AvatarSize;
   /**
+   * Profile photo URL (served by the app's access-checked photo route). The initials stay
+   * underneath, so a photo that fails to load degrades to the initials avatar.
+   */
+  src?: string | null;
+  /**
    * When the name is already shown next to the avatar, keep it decorative (default) so screen
    * readers don't announce the name twice.
    */
@@ -24,11 +30,15 @@ export interface AvatarProps {
   className?: string;
 }
 
-/**
- * Initials avatar. Profile photos are deferred until moderated media storage exists
- * (TRD §12); this component will accept an image source at that point.
- */
-export function Avatar({ name, tone = 0, size = "md", decorative = true, className }: AvatarProps) {
+/** Initials avatar, with an optional photo on top. */
+export function Avatar({
+  name,
+  tone = 0,
+  size = "md",
+  src,
+  decorative = true,
+  className,
+}: AvatarProps) {
   const palette = portraitTone(tone);
   return (
     <span
@@ -36,7 +46,7 @@ export function Avatar({ name, tone = 0, size = "md", decorative = true, classNa
       aria-label={decorative ? undefined : name}
       aria-hidden={decorative ? true : undefined}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full font-semibold select-none",
+        "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold select-none",
         palette.bg,
         palette.fg,
         sizes[size],
@@ -44,6 +54,17 @@ export function Avatar({ name, tone = 0, size = "md", decorative = true, classNa
       )}
     >
       {initials(name)}
+      {src && (
+        <Image
+          src={src}
+          alt=""
+          width={96}
+          height={96}
+          // Served by an authenticated route: the optimizer would fetch without cookies.
+          unoptimized
+          className="absolute inset-0 size-full object-cover"
+        />
+      )}
     </span>
   );
 }

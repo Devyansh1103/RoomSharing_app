@@ -18,14 +18,18 @@ export type ApiResult<T> = { ok: true; status: number; data: T } | ApiFailure;
 const NETWORK_MESSAGE = "We couldn't reach the server. Check your connection and try again.";
 const TIMEOUT_MS = 15_000;
 
-async function request<T>(url: string, init: RequestInit): Promise<ApiResult<T>> {
+async function request<T>(
+  url: string,
+  init: RequestInit,
+  timeoutMs = TIMEOUT_MS,
+): Promise<ApiResult<T>> {
   let response: Response;
   try {
     response = await fetch(url, {
       ...init,
       credentials: "same-origin",
       cache: "no-store",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     return { ok: false, status: 0, code: "NETWORK_ERROR", message: NETWORK_MESSAGE };
@@ -62,4 +66,32 @@ export function postJson<T>(url: string, body: unknown = {}): Promise<ApiResult<
 
 export function getJson<T>(url: string): Promise<ApiResult<T>> {
   return request<T>(url, { method: "GET", headers: { Accept: "application/json" } });
+}
+
+export function patchJson<T>(url: string, body: unknown): Promise<ApiResult<T>> {
+  return request<T>(url, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteJson<T>(url: string): Promise<ApiResult<T>> {
+  return request<T>(url, { method: "DELETE", headers: { Accept: "application/json" } });
+}
+
+/** Sends a file as the raw request body (used for photo uploads; no multipart). */
+export function putFile<T>(url: string, file: Blob): Promise<ApiResult<T>> {
+  return request<T>(
+    url,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": file.type || "application/octet-stream",
+        Accept: "application/json",
+      },
+      body: file,
+    },
+    60_000,
+  );
 }

@@ -1,6 +1,7 @@
-// Prisma schema — Phase 2: authentication and user management.
-// Only account and session data lives here. Profile, preference, listing and matching
-// models belong to later phases (TRD §5) and must be added in their own migrations.
+// Prisma schema. Phase 2: authentication and user management.
+// Phase 3 adds the user profile (public-facing, separate from private account data),
+// interests, profile photos and the media store. Lifestyle, housing, listing and
+// matching models belong to later phases (TRD §5) and must arrive in their own migrations.
 
 generator client {
   provider = "prisma-client"
@@ -42,6 +43,7 @@ model User {
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   sessions Session[]
+  profile  Profile?
 
   @@map("users")
 }
@@ -61,4 +63,144 @@ model Session {
   @@index([userId])
   @@index([expiresAt])
   @@map("sessions")
+}
+
+// ─────────────────────────────── Phase 3: profiles ───────────────────────────────
+
+/// Who can see a profile (decision D32). Enforced server-side in src/server/profile.
+enum ProfileVisibility {
+  /// Eligible for discovery; all public profile fields visible to signed-in users.
+  DISCOVERABLE
+  /// Eligible for discovery with a reduced card (name, photo, occupation category,
+  /// interests). Bio, role/field and about-me answers are withheld.
+  LIMITED
+  /// Never shown to other users; the public endpoint answers 404 as if it did not exist.
+  HIDDEN
+}
+
+/// Broad occupation (PRD §8.2 "occupation/student category"). Same vocabulary as Phase 1.
+enum OccupationCategory {
+  STUDENT
+  WORKING_PROFESSIONAL
+  RELOCATING
+  OTHER
+}
+
+enum InterestCategory {
+  SPORTS
+  MUSIC_CREATIVE
+  ENTERTAINMENT
+  LIFESTYLE
+}
+
+/// Moderation state of an uploaded image (TRD §12, KB §16). Only APPROVED photos are
+/// shown to other users; owners always see their own.
+enum PhotoModerationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// A person's roommate profile (TRD §5 "Profile"). Exactly one per user, enforced by the
+/// unique user_id. Contains only data the person chose to share; account data (email,
+/// password, status) stays on users and is never joined into public responses.
+model Profile {
+  id                 String             @id @default(uuid()) @db.Uuid
+  userId             String             @unique @map("user_id") @db.Uuid
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName        String             @map("display_name") @db.VarChar(40)
+  occupationCategory OccupationCategory @map("occupation_category")
+  /// Broad role or field of study, e.g. "UX researcher", "B.Tech student". No employer.
+  occupationTitle    String?            @map("occupation_title") @db.VarChar(60)
+  bio                String?            @db.VarChar(500)
+  visibility         ProfileVisibility  @default(LIMITED)
+  /// Optimistic-concurrency counter: incremented on every update.
+  version            Int                @default(1)
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  interests ProfileInterest[]
+  prompts   ProfilePromptAnswer[]
+  photos    ProfilePhoto[]
+
+  @@index([visibility])
+  @@map("profiles")
+}
+
+/// Interest catalog (TRD §5 "Interest"). Seeded by migration; expandable by adding rows.
+/// Retire an interest with is_active = false rather than deleting it.
+model Interest {
+  id        String           @id @default(uuid()) @db.Uuid
+  /// Stable public identifier used by the API, e.g. "badminton". Lower-case kebab.
+  slug      String           @unique @db.VarChar(40)
+  label     String           @db.VarChar(40)
+  category  InterestCategory
+  isActive  Boolean          @default(true) @map("is_active")
+  sortOrder Int              @default(0) @map("sort_order")
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  profiles ProfileInterest[]
+
+  @@index([category, sortOrder])
+  @@map("interests")
+}
+
+/// TRD §5 "UserInterest", keyed by profile (interests are profile data and go with it).
+/// The composite primary key makes duplicate selections impossible.
+model ProfileInterest {
+  profileId  String   @map("profile_id") @db.Uuid
+  interestId String   @map("interest_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  profile    Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  interest   Interest @relation(fields: [interestId], references: [id], onDelete: Cascade)
+
+  @@id([profileId, interestId])
+  @@index([interestId])
+  @@map("profile_interests")
+}
+
+/// Optional "about me" prompt answers. Prompt keys are defined in code
+/// (src/lib/profile/prompts.ts); one answer per prompt per profile.
+model ProfilePromptAnswer {
+  profileId String   @map("profile_id") @db.Uuid
+  promptKey String   @map("prompt_key") @db.VarChar(40)
+  answer    String   @db.VarChar(300)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  profile   Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@id([profileId, promptKey])
+  @@map("profile_prompt_answers")
+}
+
+/// Profile photo metadata. Position 0 is the main photo; positions 1–5 are reserved for
+/// additional photos (not exposed in the UI yet). Bytes live in the photo storage
+/// driver under storage_key (a random id — never the original filename).
+model ProfilePhoto {
+  id               String                @id @default(uuid()) @db.Uuid
+  profileId        String                @map("profile_id") @db.Uuid
+  profile          Profile               @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  position         Int                   @default(0) @db.SmallInt
+  storageKey       String                @unique @map("storage_key") @db.VarChar(100)
+  contentType      String                @map("content_type") @db.VarChar(40)
+  width            Int
+  height           Int
+  byteSize         Int                   @map("byte_size")
+  moderationStatus PhotoModerationStatus @default(PENDING) @map("moderation_status")
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([profileId, position])
+  @@map("profile_photos")
+}
+
+/// Bytes for the database storage driver (decision D33). Private: rows are only read by
+/// the authenticated media route after an access check. Replaceable by S3-compatible
+/// storage without changing profile_photos.
+model MediaObject {
+  key         String   @id @db.VarChar(100)
+  contentType String   @map("content_type") @db.VarChar(40)
+  byteSize    Int      @map("byte_size")
+  data        Bytes
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("media_objects")
 }
