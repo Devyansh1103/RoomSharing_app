@@ -91,10 +91,15 @@ export const AMENITY_GROUPS = [
 ] as const;
 export type AmenityGroup = (typeof AMENITY_GROUPS)[number]["id"];
 
-export const AMENITIES: (Option & { group: AmenityGroup })[] = [
+export const AMENITIES: (Option & {
+  group: AmenityGroup;
+  /** A preference only: listings state this through a house rule instead (Phase 6). */
+  notForListings?: boolean;
+})[] = [
   { group: "essentials", value: "WIFI", label: "Wi-Fi" },
   { group: "essentials", value: "WATER_SUPPLY", label: "Reliable water supply" },
   { group: "essentials", value: "POWER_BACKUP", label: "Power backup" },
+  { group: "essentials", value: "GEYSER", label: "Geyser / hot water" },
   { group: "essentials", value: "KITCHEN", label: "Kitchen access" },
   { group: "essentials", value: "WASHING_MACHINE", label: "Washing machine" },
   { group: "essentials", value: "REFRIGERATOR", label: "Refrigerator" },
@@ -112,10 +117,10 @@ export const AMENITIES: (Option & { group: AmenityGroup })[] = [
   { group: "building", value: "GYM", label: "Gym" },
   { group: "building", value: "HOUSEKEEPING", label: "Housekeeping" },
   { group: "building", value: "COMMON_LOUNGE", label: "Common lounge" },
-  { group: "around", value: "PETS_ALLOWED", label: "Pets allowed" },
+  { group: "around", value: "PETS_ALLOWED", label: "Pets allowed", notForListings: true },
   { group: "around", value: "NEAR_PUBLIC_TRANSPORT", label: "Near public transport" },
 ];
-export const AMENITY_LIMIT = 22;
+export const AMENITY_LIMIT = AMENITIES.length;
 
 export const SECTIONS = [
   {

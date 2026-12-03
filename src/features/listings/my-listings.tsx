@@ -1,141 +1,197 @@
 "use client";
 
-import {
-  Archive,
-  CirclePause,
-  CirclePlay,
-  ClipboardList,
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Scale,
-  Send,
-  TriangleAlert,
-} from "lucide-react";
-import { useState, type ReactNode } from "react";
-import { DemoNotice, LaterPhaseButton } from "@/components/feedback/preview-notices";
+import { ClipboardList, Eye, MoreHorizontal, Pencil, Plus, TriangleAlert } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { EmptyState } from "@/components/feedback/states";
 import { PageContainer, PageHeader } from "@/components/layout/page";
-import { ListingStatusBadge, LocationDisplay } from "@/components/product/details";
-import { RoomIllustration } from "@/components/product/placeholders";
-import { Button } from "@/components/ui/button";
+import { ListingStatusBadge } from "@/components/product/details";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { DropdownMenu, type DropdownItem } from "@/components/ui/dropdown-menu";
-import { Modal } from "@/components/ui/modal";
 import { Tabs } from "@/components/ui/tabs";
-import { useToast } from "@/components/ui/toast";
-import { demoOwnListings } from "@/data/demo";
-import { useDemoSession } from "@/features/demo-session/demo-session";
-import { formatDate, formatMoney, pluralize, rentBasisLabel } from "@/lib/format";
-import { listingStatusMeta, roomTypeLabel } from "@/lib/labels";
-import type { ListingStatus, OwnListing } from "@/types/domain";
+import { getJson } from "@/features/auth/api-client";
+import { FormAlert } from "@/features/auth/form-alert";
+import { Spinner } from "@/features/auth/spinner";
+import { formatDayAndTime, pluralize } from "@/lib/format";
+import { LISTING_LIMITS, STATUS_META, type ListingStatus } from "@/lib/listings/catalog";
+import type { ListingSummary } from "@/lib/listings/types";
+import { formatAmount, rentBasisTag, typeLabel } from "@/lib/listings/values";
+import { ListingImage } from "./listing-image";
+import {
+  commandIcon,
+  commandLabel,
+  useListingCommands,
+  type ListingCommand,
+} from "./listing-actions";
 
-const statusOrder: ListingStatus[] = [
-  "active",
-  "draft",
-  "pending_review",
-  "paused",
-  "rejected",
-  "archived",
-];
-
-/** Conceptual transitions from KB §12, shown as actions (not yet functional). */
-function transitionsFor(status: ListingStatus): Array<{ label: string; icon: ReactNode }> {
-  switch (status) {
-    case "draft":
-      return [{ label: "Submit for review", icon: <Send /> }];
-    case "pending_review":
-      return [];
-    case "active":
-      return [
-        { label: "Pause listing", icon: <CirclePause /> },
-        { label: "Archive listing", icon: <Archive /> },
-      ];
-    case "paused":
-      return [
-        { label: "Resume listing", icon: <CirclePlay /> },
-        { label: "Archive listing", icon: <Archive /> },
-      ];
-    case "rejected":
-      return [{ label: "Appeal decision", icon: <Scale /> }];
-    case "archived":
-      return [{ label: "Restore as draft", icon: <RotateCcw /> }];
-  }
+export interface ListingPage {
+  listings: ListingSummary[];
+  counts: Partial<Record<ListingStatus, number>>;
+  nextCursor: string | null;
 }
 
-export function MyListings() {
-  const { persona } = useDemoSession();
-  const toast = useToast();
-  const [createOpen, setCreateOpen] = useState(false);
-  const listings = persona === "new" ? [] : demoOwnListings;
+type Filter = "ALL" | ListingStatus;
 
-  const laterPhase = (action: string) => () =>
-    toast({
-      title: `${action} isn't available yet`,
-      description: "Listing management arrives with the listings phase. Nothing was changed.",
-    });
+/** Order of the status filters: what needs attention first. */
+const FILTER_ORDER: ListingStatus[] = [
+  "ACTIVE",
+  "DRAFT",
+  "PENDING_REVIEW",
+  "PAUSED",
+  "REJECTED",
+  "ARCHIVED",
+];
 
-  const list = (items: OwnListing[]) =>
-    items.length === 0 ? (
-      <EmptyState
-        icon={<ClipboardList />}
-        title="Nothing here"
-        description="No listings currently have this status."
-      />
-    ) : (
-      <ul className="space-y-3">
-        {items.map((listing) => (
-          <ListingRow key={listing.id} listing={listing} onLaterPhase={laterPhase} />
-        ))}
-      </ul>
+/**
+ * "My listings": the owner's real listings from the server, filtered by status, with the
+ * lifecycle actions each status allows (the server re-checks every one).
+ */
+export function MyListings({ initial }: { initial: ListingPage }) {
+  const router = useRouter();
+  const [filter, setFilter] = useState<Filter>("ALL");
+  const [page, setPage] = useState(initial);
+  const [loading, setLoading] = useState<"filter" | "more" | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const total = Object.values(page.counts).reduce((sum, n) => sum + (n ?? 0), 0);
+  const open = total - (page.counts.ARCHIVED ?? 0);
+  const atLimit = open >= LISTING_LIMITS.openListingsMax;
+
+  async function load(next: Filter, cursor?: string) {
+    setLoading(cursor ? "more" : "filter");
+    setLoadError(null);
+    const params = new URLSearchParams();
+    if (next !== "ALL") params.set("status", next);
+    if (cursor) params.set("cursor", cursor);
+    const query = params.toString();
+    const result = await getJson<ListingPage>(`/api/listings/me${query ? `?${query}` : ""}`);
+    setLoading(null);
+    if (!result.ok) {
+      setLoadError(result.message);
+      return;
+    }
+    setPage((previous) =>
+      cursor
+        ? { ...result.data, listings: [...previous.listings, ...result.data.listings] }
+        : result.data,
     );
+  }
+
+  const commands = useListingCommands({
+    onChanged: () => {
+      void load(filter);
+      router.refresh();
+    },
+  });
+
+  function changeFilter(id: string) {
+    const next = id as Filter;
+    setFilter(next);
+    void load(next);
+  }
+
+  const createButton = atLimit ? (
+    <Button disabled leadingIcon={<Plus aria-hidden="true" className="size-4" />}>
+      Create listing
+    </Button>
+  ) : (
+    <ButtonLink href="/listings/new" leadingIcon={<Plus aria-hidden="true" className="size-4" />}>
+      Create listing
+    </ButtonLink>
+  );
+
+  const list = (
+    <div aria-busy={loading === "filter"}>
+      {loadError && (
+        <FormAlert tone="error" className="mb-4">
+          {loadError}
+          <div className="mt-2">
+            <Button size="sm" variant="secondary" onClick={() => void load(filter)}>
+              Try again
+            </Button>
+          </div>
+        </FormAlert>
+      )}
+      {loading === "filter" ? (
+        <p role="status" className="flex items-center gap-2 py-6 text-body-sm text-ink-muted">
+          <Spinner /> Loading listings…
+        </p>
+      ) : page.listings.length === 0 ? (
+        <EmptyState
+          icon={<ClipboardList />}
+          title="Nothing here"
+          description={
+            filter === "ALL"
+              ? "You have no listings."
+              : `You have no listings that are ${STATUS_META[filter].label.toLowerCase()}.`
+          }
+        />
+      ) : (
+        <ul className="space-y-3">
+          {page.listings.map((listing) => (
+            <ListingRow
+              key={listing.id}
+              listing={listing}
+              busy={commands.busy === listing.id}
+              error={commands.error?.id === listing.id ? commands.error : null}
+              onCommand={(command) =>
+                commands.request({ id: listing.id, title: listing.title }, command)
+              }
+            />
+          ))}
+        </ul>
+      )}
+      {page.nextCursor && loading !== "filter" && (
+        <div className="mt-4 flex justify-center">
+          <Button
+            variant="secondary"
+            disabled={loading === "more"}
+            leadingIcon={loading === "more" ? <Spinner /> : undefined}
+            onClick={() => void load(filter, page.nextCursor ?? undefined)}
+          >
+            {loading === "more" ? "Loading…" : "Show more"}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <PageContainer>
       <PageHeader
         title="My listings"
-        description="Rooms and flats you've listed. New listings start as drafts and are reviewed before they appear in discovery."
-        actions={
-          <Button
-            leadingIcon={<Plus aria-hidden="true" className="size-4" />}
-            onClick={() => setCreateOpen(true)}
-          >
-            Create listing
-          </Button>
-        }
+        description="Rooms and flats you've listed. New listings start as drafts and are reviewed before other members can see them."
+        actions={createButton}
       />
-      <DemoNotice className="mt-4" />
+      {atLimit && (
+        <FormAlert tone="info" className="mt-4">
+          You have {LISTING_LIMITS.openListingsMax} listings that aren&apos;t archived, which is the
+          limit. Archive one to create another.
+        </FormAlert>
+      )}
 
-      {listings.length === 0 ? (
+      {total === 0 ? (
         <EmptyState
           className="mt-8"
           icon={<ClipboardList />}
-          title="You haven't listed a room yet"
-          description="Have a spare room or a flat to share? List it to find a compatible person to live with."
-          action={
-            <Button
-              leadingIcon={<Plus aria-hidden="true" className="size-4" />}
-              onClick={() => setCreateOpen(true)}
-            >
-              Create listing
-            </Button>
-          }
+          title="You haven't listed a place yet"
+          description="Have a spare room or a flat to share? Create a listing — it stays a private draft until you submit it for review."
+          action={createButton}
         />
       ) : (
         <Tabs
           className="mt-6"
           label="Filter listings by status"
+          value={filter}
+          onValueChange={changeFilter}
           tabs={[
-            { id: "all", label: "All", count: listings.length, content: list(listings) },
-            ...statusOrder.map((status) => {
-              const items = listings.filter((listing) => listing.status === status);
-              return {
-                id: status,
-                label: listingStatusMeta[status].label,
-                count: items.length,
-                content: list(items),
-              };
-            }),
+            { id: "ALL", label: "All", count: total, content: list },
+            ...FILTER_ORDER.map((status) => ({
+              id: status,
+              label: STATUS_META[status].label,
+              count: page.counts[status] ?? 0,
+              content: list,
+            })),
           ]}
         />
       )}
@@ -145,135 +201,137 @@ export function MyListings() {
           What do the listing statuses mean?
         </summary>
         <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-          {statusOrder.map((status) => (
+          {FILTER_ORDER.map((status) => (
             <div key={status} className="flex flex-col items-start gap-1">
               <dt>
                 <ListingStatusBadge status={status} />
               </dt>
-              <dd className="text-caption text-ink-muted">
-                {listingStatusMeta[status].description}
-              </dd>
+              <dd className="text-caption text-ink-muted">{STATUS_META[status].description}</dd>
             </div>
           ))}
         </dl>
       </details>
 
-      <Modal
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        title="Create a listing"
-        description="Here's what creating a listing will involve. The form itself arrives in a later phase."
-        footer={<Button onClick={() => setCreateOpen(false)}>Got it</Button>}
-      >
-        <ol className="space-y-3">
-          {[
-            [
-              "The basics",
-              "Room type, furnishing, how many spots are open, and your role (owner, authorised representative or current flatmate).",
-            ],
-            [
-              "Rent and charges",
-              "Monthly rent — per person or total — plus deposit, maintenance and any one-time charges as separate amounts.",
-            ],
-            [
-              "Photos",
-              "Clear photos of the room and shared spaces. Location data is removed from images.",
-            ],
-            [
-              "Area and availability",
-              "An approximate area for discovery and an available-from date. Your exact address is shared later, by you.",
-            ],
-            ["Review", "Listings are checked before they appear in discovery."],
-          ].map(([title, body], index) => (
-            <li key={title} className="flex gap-3">
-              <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-50 text-label font-bold text-primary-800">
-                {index + 1}
-              </span>
-              <span>
-                <span className="block text-body-sm font-semibold text-ink">{title}</span>
-                <span className="block text-caption text-ink-muted">{body}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
-      </Modal>
+      {commands.dialog}
     </PageContainer>
   );
 }
 
 function ListingRow({
   listing,
-  onLaterPhase,
+  busy,
+  error,
+  onCommand,
 }: {
-  listing: OwnListing;
-  onLaterPhase: (action: string) => () => void;
+  listing: ListingSummary;
+  busy: boolean;
+  error: { message: string; problems?: string[] } | null;
+  onCommand: (command: ListingCommand) => void;
 }) {
-  const transitions = transitionsFor(listing.status);
-  const menuItems: DropdownItem[] = transitions.map((t) => ({
-    label: t.label,
-    icon: t.icon,
-    hint: "Later phase",
-    disabled: true,
-    onSelect: onLaterPhase(t.label),
+  const title = listing.title ?? "Untitled draft";
+  const place = [listing.locality, listing.city].filter(Boolean).join(", ");
+  const commands: ListingCommand[] = [
+    ...listing.actions,
+    ...(listing.deletable ? (["delete"] as const) : []),
+  ];
+  const items: DropdownItem[] = commands.map((command) => ({
+    label: commandLabel(command),
+    icon: commandIcon[command],
+    tone: command === "delete" ? "danger" : "default",
+    disabled: busy,
+    onSelect: () => onCommand(command),
   }));
 
   return (
-    <li className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-4 shadow-xs sm:flex-row">
-      <RoomIllustration
-        variant={listing.illustration}
-        className="h-32 w-full shrink-0 rounded-lg sm:h-auto sm:w-40"
+    <li
+      data-listing-id={listing.id}
+      className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-4 shadow-xs sm:flex-row"
+    >
+      <ListingImage
+        src={listing.coverPhotoUrl}
+        alt=""
+        sizes="(min-width: 640px) 10rem, 100vw"
+        className="aspect-[4/3] w-full shrink-0 rounded-lg sm:w-40"
       />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <h3 className="text-subheading font-semibold text-ink">{listing.title}</h3>
+          <h2 className="min-w-0 text-subheading font-semibold break-words text-ink">{title}</h2>
           <ListingStatusBadge status={listing.status} />
         </div>
-        <LocationDisplay localities={[listing.locality]} className="mt-1" />
         <p className="mt-1 text-body-sm text-ink-muted">
-          <span className="font-semibold text-ink">{formatMoney(listing.rent)}</span>{" "}
-          {rentBasisLabel[listing.rentBasis]} · {roomTypeLabel[listing.roomType]}
+          {typeLabel(listing.listingType)}
+          {place && <> · {place}</>}
         </p>
+        {listing.rentMinor !== null && (
+          <p className="mt-1 text-body-sm text-ink-muted">
+            <span className="font-semibold text-ink">
+              {formatAmount(listing.rentMinor, listing.currency)}
+            </span>{" "}
+            {rentBasisTag(listing.rentBasis)}
+          </p>
+        )}
         <p className="mt-2 text-caption text-ink-muted">
-          Edited {formatDate(listing.lastEditedOn)}
-          {listing.status === "active" && (
-            <>
-              {" "}
-              · Availability confirmed {formatDate(listing.availabilityConfirmedOn)} ·{" "}
-              {pluralize(listing.inquiryCount, "inquiry", "inquiries")} (sample)
-            </>
-          )}
+          Updated {formatDayAndTime(listing.updatedAt)} · {pluralize(listing.photoCount, "photo")}
+          {listing.availabilityConfirmedAt &&
+            (listing.status === "ACTIVE" || listing.status === "PAUSED") && (
+              <> · Availability confirmed {formatDayAndTime(listing.availabilityConfirmedAt)}</>
+            )}
         </p>
-        {listing.moderationNote && (
+        {listing.status === "REJECTED" && listing.rejectionReason && (
           <p className="mt-3 flex items-start gap-2 rounded-lg bg-danger-50 px-3 py-2 text-caption text-danger-700">
             <TriangleAlert aria-hidden="true" className="mt-px size-4 shrink-0" />
             <span>
-              <strong className="font-semibold">Reviewer note:</strong> {listing.moderationNote}
+              <strong className="font-semibold">Why it wasn&apos;t approved:</strong>{" "}
+              {listing.rejectionReason}
             </span>
           </p>
         )}
+        {error && (
+          <FormAlert tone="error" className="mt-3">
+            {error.message}
+            {error.problems && error.problems.length > 0 && (
+              <ul className="mt-1 list-disc pl-5">
+                {error.problems.map((problem) => (
+                  <li key={problem}>{problem}</li>
+                ))}
+              </ul>
+            )}
+          </FormAlert>
+        )}
         <div className="mt-4 flex flex-wrap gap-2">
-          <LaterPhaseButton
-            feature="Editing listings"
+          <ButtonLink
+            href={`/listings/${listing.id}`}
             variant="secondary"
             size="sm"
-            leadingIcon={<Pencil aria-hidden="true" className="size-4" />}
+            leadingIcon={<Eye aria-hidden="true" className="size-4" />}
           >
-            Edit<span className="sr-only"> {listing.title}</span>
-          </LaterPhaseButton>
-          {menuItems.length > 0 && (
+            Manage<span className="sr-only"> {title}</span>
+          </ButtonLink>
+          {listing.editable && (
+            <ButtonLink
+              href={`/listings/${listing.id}/edit`}
+              variant="secondary"
+              size="sm"
+              leadingIcon={<Pencil aria-hidden="true" className="size-4" />}
+            >
+              Edit<span className="sr-only"> {title}</span>
+            </ButtonLink>
+          )}
+          {items.length > 0 && (
             <DropdownMenu
               align="start"
-              label={`Actions for ${listing.title}`}
-              items={menuItems}
+              label={`Actions for ${title}`}
+              items={items}
               trigger={({ ref, ...props }) => (
                 <button
                   ref={ref}
                   type="button"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 text-label font-semibold text-ink hover:bg-surface-muted"
+                  disabled={busy}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 text-label font-semibold text-ink hover:bg-surface-muted disabled:opacity-50"
                   {...props}
                 >
-                  <MoreHorizontal aria-hidden="true" className="size-4" />
-                  More<span className="sr-only"> actions for {listing.title}</span>
+                  {busy ? <Spinner /> : <MoreHorizontal aria-hidden="true" className="size-4" />}
+                  More<span className="sr-only"> actions for {title}</span>
                 </button>
               )}
             />

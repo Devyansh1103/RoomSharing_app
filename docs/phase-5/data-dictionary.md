@@ -81,10 +81,12 @@ Generated from the catalog [`src/lib/housing/catalog.ts`](../../src/lib/housing/
 
 ### Amenity catalog
 
-- **Essentials:** `WIFI` (Wi-Fi), `WATER_SUPPLY` (Reliable water supply), `POWER_BACKUP` (Power backup), `KITCHEN` (Kitchen access), `WASHING_MACHINE` (Washing machine), `REFRIGERATOR` (Refrigerator), `WATER_PURIFIER` (Water purifier)
+- **Essentials:** `WIFI` (Wi-Fi), `WATER_SUPPLY` (Reliable water supply), `POWER_BACKUP` (Power backup), `GEYSER` (Geyser / hot water), `KITCHEN` (Kitchen access), `WASHING_MACHINE` (Washing machine), `REFRIGERATOR` (Refrigerator), `WATER_PURIFIER` (Water purifier)
 - **In the room:** `BED` (Bed), `WARDROBE` (Wardrobe), `STUDY_TABLE` (Study table), `AIR_CONDITIONING` (Air conditioning), `ATTACHED_BATHROOM` (Attached bathroom), `BALCONY` (Balcony)
 - **Building:** `LIFT` (Lift), `PARKING` (Parking), `SECURITY` (Security staff), `CCTV` (CCTV in common areas), `GYM` (Gym), `HOUSEKEEPING` (Housekeeping), `COMMON_LOUNGE` (Common lounge)
 - **House rules and surroundings:** `PETS_ALLOWED` (Pets allowed), `NEAR_PUBLIC_TRANSPORT` (Near public transport)
+
+`GEYSER` was added in Phase 6 (migration `20261206000000_listings`, decision D63). `PETS_ALLOWED` is a preference only: listings state pets through the house rule instead.
 
 ### Regions
 

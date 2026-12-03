@@ -1,4 +1,4 @@
-// Prisma schema. Phases 2–5: accounts, profiles, lifestyle and housing preferences.
+// Prisma schema. Phases 2–6: accounts, profiles, lifestyle and housing preferences, listings.
 // Phase 3 adds the user profile (public-facing, separate from private account data),
 // interests, profile photos and the media store. Lifestyle, housing, listing and
 // matching models belong to later phases (TRD §5) and must arrive in their own migrations.
@@ -44,6 +44,7 @@ model User {
 
   sessions Session[]
   profile  Profile?
+  listings Listing[]
 
   @@map("users")
 }
@@ -389,4 +390,162 @@ model HousingPreferenceSetting {
 
   @@id([housingId, fieldKey])
   @@map("housing_preference_settings")
+}
+
+// ─────────────────────────────── Phase 6: listings ───────────────────────────────
+
+/// Listing lifecycle (PRD §8.7, KB §12). Transitions are enforced in src/server/listings and
+/// listed in src/lib/listings/catalog.ts (OWNER_TRANSITIONS / MODERATOR_TRANSITIONS).
+enum ListingStatus {
+  DRAFT
+  PENDING_REVIEW
+  ACTIVE
+  PAUSED
+  REJECTED
+  ARCHIVED
+}
+
+/// Who made a lifecycle change.
+enum ListingActor {
+  OWNER
+  MODERATOR
+  SYSTEM
+}
+
+/// A room or place offered by its owner, an authorised representative or a current occupant
+/// (TRD §5 "Listing"). Owned by an account (owner_user_id, TRD §5); the provider name shown to
+/// others comes from that account's profile. Area-level location only: no address, no
+/// coordinates are stored. Catalog values are enforced by CHECK constraints generated from
+/// src/lib/listings/catalog.ts (`node scripts/generate-listing-sql.mts --sql`).
+/// Money is integer paise (TRD §6) in `currency`. NULL = not filled in yet (drafts).
+model Listing {
+  id           String        @id @default(uuid()) @db.Uuid
+  ownerUserId  String        @map("owner_user_id") @db.Uuid
+  owner        User          @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  status       ListingStatus @default(DRAFT)
+  /// Optimistic-concurrency counter: incremented on every change (details or status).
+  version      Int           @default(1)
+  listingType  String        @map("listing_type") @db.VarChar(20)
+  providerRole String?       @map("provider_role") @db.VarChar(32)
+  title        String?       @db.VarChar(80)
+  description  String?       @db.VarChar(1500)
+
+  countryCode String  @default("IN") @map("country_code") @db.Char(2)
+  region      String? @db.VarChar(40)
+  city        String? @db.VarChar(60)
+  locality    String? @db.VarChar(60)
+  /// Normalised locality (same rule as housing preferences) for later discovery matching.
+  localityKey String? @map("locality_key") @db.VarChar(60)
+  landmark    String? @db.VarChar(80)
+
+  currency            String  @default("INR") @db.Char(3)
+  rentMinor           Int?    @map("rent_minor")
+  rentBasis           String? @map("rent_basis") @db.VarChar(12)
+  paymentFrequency    String  @default("MONTHLY") @map("payment_frequency") @db.VarChar(12)
+  rentNegotiable      Boolean @default(false) @map("rent_negotiable")
+  depositMinor        Int?    @map("deposit_minor")
+  maintenance         String? @db.VarChar(12)
+  maintenanceMinor    Int?    @map("maintenance_minor")
+  utilities           String? @db.VarChar(16)
+  brokerageMinor      Int?    @map("brokerage_minor")
+  oneTimeChargesMinor Int?    @map("one_time_charges_minor")
+
+  propertyType     String?  @map("property_type") @db.VarChar(24)
+  furnishing       String?  @db.VarChar(16)
+  bedrooms         Int?     @db.SmallInt
+  bathrooms        Int?     @db.SmallInt
+  floor            Int?     @db.SmallInt
+  maxOccupants     Int?     @map("max_occupants") @db.SmallInt
+  currentOccupants Int?     @map("current_occupants") @db.SmallInt
+  availableRooms   Int?     @map("available_rooms") @db.SmallInt
+  roomCapacity     Int?     @map("room_capacity") @db.SmallInt
+  availableBeds    Int?     @map("available_beds") @db.SmallInt
+  suitableFor      String[] @default([]) @map("suitable_for") @db.VarChar(32)
+
+  availability      String?   @db.VarChar(12)
+  availableFrom     DateTime? @map("available_from") @db.Date
+  minimumStayMonths Int?      @map("minimum_stay_months") @db.SmallInt
+  leaseDuration     String?   @map("lease_duration") @db.VarChar(16)
+  noticePeriodDays  Int?      @map("notice_period_days") @db.SmallInt
+
+  /// When the provider confirmed they may list the place (KB §8), at submission.
+  authorityConfirmedAt    DateTime? @map("authority_confirmed_at") @db.Timestamptz(3)
+  submittedAt             DateTime? @map("submitted_at") @db.Timestamptz(3)
+  publishedAt             DateTime? @map("published_at") @db.Timestamptz(3)
+  pausedAt                DateTime? @map("paused_at") @db.Timestamptz(3)
+  archivedAt              DateTime? @map("archived_at") @db.Timestamptz(3)
+  rejectedAt              DateTime? @map("rejected_at") @db.Timestamptz(3)
+  /// Shown to the owner only.
+  rejectionReason         String?   @map("rejection_reason") @db.VarChar(500)
+  /// KB §8: availability is time-stamped and periodically reconfirmed.
+  availabilityConfirmedAt DateTime? @map("availability_confirmed_at") @db.Timestamptz(3)
+  statusChangedAt         DateTime  @default(now()) @map("status_changed_at") @db.Timestamptz(3)
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  amenities     ListingAmenity[]
+  rules         ListingRule[]
+  photos        ListingPhoto[]
+  statusChanges ListingStatusChange[]
+
+  @@index([ownerUserId, status])
+  @@index([status, region, city])
+  @@map("listings")
+}
+
+/// Amenities the place has (shared catalog: src/lib/housing/catalog.ts AMENITIES).
+model ListingAmenity {
+  listingId String  @map("listing_id") @db.Uuid
+  amenity   String  @db.VarChar(32)
+  listing   Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@id([listingId, amenity])
+  @@map("listing_amenities")
+}
+
+/// House rules the owner chose to publish (catalog: RULES). One value per rule.
+model ListingRule {
+  listingId String  @map("listing_id") @db.Uuid
+  ruleKey   String  @map("rule_key") @db.VarChar(32)
+  value     String  @db.VarChar(32)
+  listing   Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@id([listingId, ruleKey])
+  @@map("listing_rules")
+}
+
+/// Listing photo metadata. Position 0 is the cover. Bytes live in the photo storage driver
+/// under storage_key (random, never a filename). Others see only APPROVED photos.
+model ListingPhoto {
+  id               String                @id @default(uuid()) @db.Uuid
+  listingId        String                @map("listing_id") @db.Uuid
+  listing          Listing               @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  position         Int                   @db.SmallInt
+  category         String                @db.VarChar(20)
+  storageKey       String                @unique @map("storage_key") @db.VarChar(100)
+  contentType      String                @map("content_type") @db.VarChar(40)
+  width            Int
+  height           Int
+  byteSize         Int                   @map("byte_size")
+  moderationStatus PhotoModerationStatus @default(PENDING) @map("moderation_status")
+  createdAt        DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([listingId, position])
+  @@map("listing_photos")
+}
+
+/// Lifecycle history (TRD §5 "AuditEvent", scoped to listings): who changed the status, when,
+/// and why. Kept with the listing; needed for moderation and appeals later.
+model ListingStatusChange {
+  id         String         @id @default(uuid()) @db.Uuid
+  listingId  String         @map("listing_id") @db.Uuid
+  listing    Listing        @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  fromStatus ListingStatus? @map("from_status")
+  toStatus   ListingStatus  @map("to_status")
+  actor      ListingActor
+  reason     String?        @db.VarChar(500)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([listingId, createdAt])
+  @@map("listing_status_changes")
 }

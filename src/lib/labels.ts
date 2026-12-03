@@ -3,7 +3,6 @@ import type {
   CompatibilityFactor,
   Furnishing,
   LifestyleKey,
-  ListingStatus,
   OccupationCategory,
   ProviderRole,
   RoomType,
@@ -57,22 +56,6 @@ export const amenityLabel: Record<Amenity, string> = {
   balcony: "Balcony",
   attached_bath: "Attached bathroom",
   lift: "Lift",
-};
-
-/** KB §12 listing lifecycle. */
-export const listingStatusMeta: Record<ListingStatus, { label: string; description: string }> = {
-  draft: { label: "Draft", description: "Not published. Only you can see it." },
-  pending_review: {
-    label: "Pending review",
-    description: "Awaiting moderation before it can appear in discovery.",
-  },
-  active: { label: "Active", description: "Discoverable and accepting inquiries." },
-  paused: { label: "Paused", description: "Temporarily hidden from discovery." },
-  rejected: {
-    label: "Not approved",
-    description: "Not approved for publication. Edit and resubmit, or appeal.",
-  },
-  archived: { label: "Archived", description: "No longer available." },
 };
 
 /** KB §13: badges must disclose exactly which check was completed. */

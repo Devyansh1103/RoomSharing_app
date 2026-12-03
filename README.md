@@ -4,14 +4,15 @@
 
 A mobile-first platform for finding compatible roommates and shared accommodation.
 
-**Current state: Phase 5 — housing preferences.**
+**Current state: Phase 6 — listing management.**
 
 - Real accounts (Phase 2): sign up, sign in and sign out, with server-side sessions in PostgreSQL.
 - Real profiles (Phase 3): create, edit and preview a profile with interests, a profile photo and a visibility setting.
 - Lifestyle questionnaire (Phase 4): 38 questions in 9 sections, with per-answer visibility and importance. No compatibility score is computed yet.
 - Housing preferences (Phase 5): locations, budget, accommodation and room requirements, amenities, move-in and lease, for people looking for a place or with a place to share. Separate from listings (Phase 6).
+- Listings (Phase 6): create, edit, photograph and submit rooms or flats for review; pause, resume, archive and restore them. Listings are reviewed before members can see them; there is no moderation UI yet (a development script stands in).
 - Every app page and API endpoint is protected on the server.
-- Other people, rooms, matches and messages inside the app are still fictional sample data from Phase 1.
+- Other people, rooms in discovery, matches and messages inside the app are still fictional sample data from Phase 1.
 
 ## Documents
 
@@ -36,6 +37,11 @@ A mobile-first platform for finding compatible roommates and shared accommodatio
   - [data dictionary](docs/phase-5/data-dictionary.md)
   - [API](docs/phase-5/api.md)
   - [database](docs/phase-5/database.md)
+- Phase 6:
+  - [completion report](docs/phase-6/completion-report.md) (includes test results, a manual test walkthrough and Phase 7 readiness)
+  - [data dictionary](docs/phase-6/data-dictionary.md)
+  - [API](docs/phase-6/api.md)
+  - [database](docs/phase-6/database.md)
 - [Phase 1 report](docs/phase-1-report.md) and [design system](docs/design-system.md).
 - [Decision log](docs/decision-log.md): proposed decisions awaiting confirmation (D1–D54).
 
@@ -64,22 +70,24 @@ Never commit `.env`. It is git-ignored.
 
 ### Scripts
 
-| Script                                                            | What it does                                                                                                                                                           |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`                                                     | Development server (Turbopack)                                                                                                                                         |
-| `npm run build` / `npm start`                                     | `prisma generate` + production build / server. The build downloads Google fonts, so it needs network access                                                            |
-| `npm run typecheck`                                               | Generates Next route types, then `tsc --noEmit`                                                                                                                        |
-| `npm run lint`                                                    | ESLint (`eslint-config-next`)                                                                                                                                          |
-| `npm run format` / `format:check`                                 | Prettier                                                                                                                                                               |
-| `npm run db:dev`                                                  | Local PostgreSQL 18 via `embedded-postgres` (data in `./.data/postgres`, port 54329)                                                                                   |
-| `npm run db:migrate`                                              | `prisma migrate deploy` (apply migrations)                                                                                                                             |
-| `npm run db:migrate:dev`                                          | `prisma migrate dev` (create a migration while developing)                                                                                                             |
-| `npm run test:unit`                                               | Vitest unit tests (no database)                                                                                                                                        |
-| `npm run test:integration`                                        | Vitest API tests against a throwaway PostgreSQL with the real migrations                                                                                               |
-| `npm test`                                                        | Both of the above                                                                                                                                                      |
-| `node scripts/generate-lifestyle-sql.mts --prisma\|--sql\|--dict` | Regenerate lifestyle columns, CHECK constraints or the data dictionary from the catalog                                                                                |
-| `node scripts/generate-housing-sql.mts --sql\|--dict`             | Regenerate housing CHECK constraints or the data dictionary from the catalog                                                                                           |
-| `npm run test:e2e`                                                | Playwright on the installed Microsoft Edge against the production build. Run `npm run build` first. Uses its own fresh database on port 54330 and the app on port 3100 |
+| Script                                                                  | What it does                                                                                                                                                           |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`                                                           | Development server (Turbopack)                                                                                                                                         |
+| `npm run build` / `npm start`                                           | `prisma generate` + production build / server. The build downloads Google fonts, so it needs network access                                                            |
+| `npm run typecheck`                                                     | Generates Next route types, then `tsc --noEmit`                                                                                                                        |
+| `npm run lint`                                                          | ESLint (`eslint-config-next`)                                                                                                                                          |
+| `npm run format` / `format:check`                                       | Prettier                                                                                                                                                               |
+| `npm run db:dev`                                                        | Local PostgreSQL 18 via `embedded-postgres` (data in `./.data/postgres`, port 54329)                                                                                   |
+| `npm run db:migrate`                                                    | `prisma migrate deploy` (apply migrations)                                                                                                                             |
+| `npm run db:migrate:dev`                                                | `prisma migrate dev` (create a migration while developing)                                                                                                             |
+| `npm run test:unit`                                                     | Vitest unit tests (no database)                                                                                                                                        |
+| `npm run test:integration`                                              | Vitest API tests against a throwaway PostgreSQL with the real migrations                                                                                               |
+| `npm test`                                                              | Both of the above                                                                                                                                                      |
+| `node scripts/generate-lifestyle-sql.mts --prisma\|--sql\|--dict`       | Regenerate lifestyle columns, CHECK constraints or the data dictionary from the catalog                                                                                |
+| `node scripts/generate-housing-sql.mts --sql\|--dict`                   | Regenerate housing CHECK constraints or the data dictionary from the catalog                                                                                           |
+| `node scripts/generate-listing-sql.mts --sql\|--dict`                   | Regenerate listing CHECK constraints or the data dictionary from the catalog                                                                                           |
+| `node scripts/dev-moderate-listing.mjs <id> approve\|reject ["reason"]` | **Development only:** approve or reject a pending listing (no moderation UI until the admin phase). Refuses production and non-local databases                         |
+| `npm run test:e2e`                                                      | Playwright on the installed Microsoft Edge against the production build. Run `npm run build` first. Uses its own fresh database on port 54330 and the app on port 3100 |
 
 ## Project layout
 
@@ -92,14 +100,15 @@ src/
   proxy.ts        Optimistic redirect for signed-out visitors (cookie check only)
   server/         Server-only code: env, db, logger, http helpers, auth (sessions, passwords,
                   rate limits, account service), profile, media (photo processing/storage),
-                  lifestyle. Framework-agnostic where possible
+                  lifestyle, housing, listings. Framework-agnostic where possible
   lib/auth/       Validation schemas, safe redirects, route list, shared types (client + server)
   lib/profile/    Profile catalog, validation, completion, public-view rule (Phase 3)
   lib/lifestyle/  Lifestyle question catalog (single source of truth), validation, summary (Phase 4)
   lib/housing/    Housing preference catalog (fields, regions, amenities), validation, summary (Phase 5)
+  lib/listings/   Listing catalog (types, rules, lifecycle), validation, public-view rule (Phase 6)
   config/         Brand placeholder; market (country, currency, locale, time zone)
   features/auth/  Login/sign-up forms, session provider, server-side AuthGate
-  features/profile/, features/lifestyle/, features/housing/  Profile wizard/editor, lifestyle and housing flows
+  features/profile/, features/lifestyle/, features/housing/, features/listings/  Profile wizard/editor, lifestyle and housing flows, listing dashboard/editor
   components/     Phase 1 design-system primitives and layout
   features/       Page-level client compositions
   data/demo/      SYNTHETIC sample data only (other people, rooms, messages)

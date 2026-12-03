@@ -1,5 +1,5 @@
 /* SYNTHETIC SAMPLE DATA — fictional rooms, providers and areas. See ./helpers.ts. */
-import type { Listing, OwnListing } from "@/types/domain";
+import type { Listing } from "@/types/domain";
 import { inr, localities } from "./helpers";
 
 /** Listings shown in "Discover rooms". All are `active` (KB §9: inactive listings are excluded). */
@@ -138,65 +138,3 @@ export const demoListings: Listing[] = [
 export function findDemoListing(id: string): Listing | undefined {
   return demoListings.find((listing) => listing.id === id);
 }
-
-/**
- * The demo user's own listings — one per lifecycle state (KB §12) so every status
- * badge and management action can be previewed.
- */
-export const demoOwnListings: OwnListing[] = [
-  {
-    ...demoListings[0],
-    id: "own-active",
-    title: "Second bedroom in my Banyan Park flat",
-    provider: { displayName: "You", role: "flatmate" },
-    status: "active",
-    inquiryCount: 3,
-    lastEditedOn: "2026-11-28",
-  },
-  {
-    ...demoListings[5],
-    id: "own-draft",
-    title: "Box room — draft",
-    provider: { displayName: "You", role: "flatmate" },
-    status: "draft",
-    inquiryCount: 0,
-    lastEditedOn: "2026-11-30",
-  },
-  {
-    ...demoListings[2],
-    id: "own-pending",
-    title: "Room in a 3BHK near Old Mill Road",
-    provider: { displayName: "You", role: "flatmate" },
-    status: "pending_review",
-    inquiryCount: 0,
-    lastEditedOn: "2026-12-01",
-  },
-  {
-    ...demoListings[1],
-    id: "own-paused",
-    title: "Studio sublet over the holidays",
-    provider: { displayName: "You", role: "flatmate" },
-    status: "paused",
-    inquiryCount: 1,
-    lastEditedOn: "2026-11-12",
-  },
-  {
-    ...demoListings[3],
-    id: "own-rejected",
-    title: "Shared room near campus",
-    provider: { displayName: "You", role: "flatmate" },
-    status: "rejected",
-    inquiryCount: 0,
-    lastEditedOn: "2026-11-18",
-    moderationNote: "Photos are missing and the deposit amount was unclear.",
-  },
-  {
-    ...demoListings[4],
-    id: "own-archived",
-    title: "Entire 2BHK (filled in October)",
-    provider: { displayName: "You", role: "owner" },
-    status: "archived",
-    inquiryCount: 7,
-    lastEditedOn: "2026-10-04",
-  },
-];

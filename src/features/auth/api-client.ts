@@ -11,6 +11,8 @@ export type ApiFailure = {
   message: string;
   fieldErrors?: Record<string, string>;
   retryAfterSeconds?: number;
+  /** The parsed error body, for endpoints that send extra context (e.g. the current record on 409). */
+  body?: unknown;
 };
 
 export type ApiResult<T> = { ok: true; status: number; data: T } | ApiFailure;
@@ -44,15 +46,20 @@ async function request<T>(
 
   if (response.ok) return { ok: true, status: response.status, data: body as T };
 
+  return failure(response.status, body, response.headers.get("retry-after"));
+}
+
+function failure(status: number, body: unknown, retryAfterHeader: string | null): ApiFailure {
   const error = (body as Partial<ApiErrorBody> | null)?.error;
-  const retryAfter = Number(response.headers.get("retry-after"));
+  const retryAfter = Number(retryAfterHeader);
   return {
     ok: false,
-    status: response.status,
-    code: error?.code ?? (response.status >= 500 ? "INTERNAL_ERROR" : "VALIDATION_ERROR"),
+    status,
+    code: error?.code ?? (status >= 500 ? "INTERNAL_ERROR" : "VALIDATION_ERROR"),
     message: error?.message ?? "Something went wrong. Please try again.",
     fieldErrors: error?.fieldErrors,
     retryAfterSeconds: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
+    body,
   };
 }
 
@@ -94,4 +101,43 @@ export function putFile<T>(url: string, file: Blob): Promise<ApiResult<T>> {
     },
     60_000,
   );
+}
+
+/**
+ * POSTs a file as the raw request body and reports upload progress (0–1). Uses
+ * XMLHttpRequest because fetch() has no upload progress events.
+ */
+export function uploadFile<T>(
+  url: string,
+  file: Blob,
+  onProgress?: (fraction: number) => void,
+): Promise<ApiResult<T>> {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.timeout = 120_000;
+    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    xhr.setRequestHeader("Accept", "application/json");
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) onProgress(event.loaded / event.total);
+    };
+    const networkError = () =>
+      resolve({ ok: false, status: 0, code: "NETWORK_ERROR", message: NETWORK_MESSAGE });
+    xhr.onerror = networkError;
+    xhr.ontimeout = networkError;
+    xhr.onload = () => {
+      let body: unknown = null;
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {
+        // handled as a generic failure below
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve({ ok: true, status: xhr.status, data: body as T });
+      } else {
+        resolve(failure(xhr.status, body, xhr.getResponseHeader("retry-after")));
+      }
+    };
+    xhr.send(file);
+  });
 }

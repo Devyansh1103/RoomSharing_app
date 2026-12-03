@@ -99,6 +99,12 @@ export const limiters = {
   registrationsPerIp: new FixedWindowLimiter({ limit: 10, windowMs: ONE_HOUR }),
   /** Profile photo uploads per user (TRD §9: rate-limit uploads). */
   photoUploadsPerUser: new FixedWindowLimiter({ limit: 20, windowMs: ONE_HOUR }),
+  /** New listings per user (Phase 6): stops scripted duplicate listings. */
+  listingCreatesPerUser: new FixedWindowLimiter({ limit: 10, windowMs: ONE_HOUR }),
+  /** Listing photo uploads per user (Phase 6). */
+  listingPhotoUploadsPerUser: new FixedWindowLimiter({ limit: 60, windowMs: ONE_HOUR }),
+  /** Submissions for review per user (Phase 6): protects the future moderation queue. */
+  listingSubmissionsPerUser: new FixedWindowLimiter({ limit: 10, windowMs: ONE_HOUR }),
 };
 
 export function resetAllLimitersForTests() {

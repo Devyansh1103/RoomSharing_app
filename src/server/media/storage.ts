@@ -17,10 +17,11 @@ export interface PhotoStorage {
   delete(key: string): Promise<void>;
 }
 
-const KEY_PATTERN = /^profile-photos\/[a-f0-9]{32}\.webp$/;
+const KEY_PATTERN = /^(profile|listing)-photos\/[a-f0-9]{32}\.webp$/;
 
-export function newPhotoKey(): string {
-  return `profile-photos/${randomBytes(16).toString("hex")}.webp`;
+/** A fresh random key. The prefix is a fixed literal, never user input. */
+export function newPhotoKey(kind: "profile" | "listing" = "profile"): string {
+  return `${kind}-photos/${randomBytes(16).toString("hex")}.webp`;
 }
 
 export function isValidPhotoKey(key: string): boolean {

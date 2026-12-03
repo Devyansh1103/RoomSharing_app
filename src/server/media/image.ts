@@ -3,13 +3,13 @@ import sharp from "sharp";
 import { PHOTO_LIMITS } from "@/lib/profile/catalog";
 
 /**
- * Validates and normalises an uploaded profile photo (TRD §12).
+ * Validates and normalises an uploaded photo — profile or listing (TRD §12).
  *
  * 1. The real format is detected from the file's magic bytes — the declared content type
  *    and any filename are not trusted. Only JPEG, PNG and WebP are accepted (no SVG, GIF,
  *    HEIC or anything that can carry script).
  * 2. sharp decodes it with a pixel limit (decompression-bomb guard) and fails on corrupt data.
- * 3. It is re-encoded as WebP: orientation applied, resized to fit 1024×1024, and ALL
+ * 3. It is re-encoded as WebP: orientation applied, resized to fit the stored size, and ALL
  *    metadata (EXIF incl. GPS location, XMP, ICC comments) dropped. Only these new bytes
  *    are stored, so nothing from the original file reaches other users.
  */
@@ -49,8 +49,25 @@ const UNSUPPORTED: ImageProblem = {
   message: "Use a JPEG, PNG or WebP image.",
 };
 
-export async function processProfileImage(
+export interface ImageRules {
+  minDimension: number;
+  maxStoredDimension: number;
+  /** Message when the image is too long and narrow. */
+  shapeMessage: string;
+}
+
+export function processProfileImage(input: Buffer) {
+  return processImage(input, {
+    minDimension: PHOTO_LIMITS.minDimension,
+    maxStoredDimension: PHOTO_LIMITS.maxStoredDimension,
+    shapeMessage: "This image is too long and narrow for a profile photo.",
+  });
+}
+
+/** Same pipeline for every uploaded image; only the size rules differ (profile vs listing). */
+export async function processImage(
   input: Buffer,
+  rules: ImageRules,
 ): Promise<ProcessedImage | { ok: false; problem: ImageProblem }> {
   const detected = detectImageFormat(input);
   if (!detected) return { ok: false, problem: UNSUPPORTED };
@@ -70,12 +87,12 @@ export async function processProfileImage(
   if (metadata.format !== detected) return { ok: false, problem: UNSUPPORTED };
 
   const { width = 0, height = 0 } = metadata;
-  if (width < PHOTO_LIMITS.minDimension || height < PHOTO_LIMITS.minDimension) {
+  if (width < rules.minDimension || height < rules.minDimension) {
     return {
       ok: false,
       problem: {
         code: "too-small",
-        message: `Use an image at least ${PHOTO_LIMITS.minDimension}×${PHOTO_LIMITS.minDimension} pixels.`,
+        message: `Use an image at least ${rules.minDimension}×${rules.minDimension} pixels.`,
       },
     };
   }
@@ -84,7 +101,7 @@ export async function processProfileImage(
       ok: false,
       problem: {
         code: "bad-shape",
-        message: "This image is too long and narrow for a profile photo.",
+        message: rules.shapeMessage,
       },
     };
   }
@@ -97,8 +114,8 @@ export async function processProfileImage(
     })
       .autoOrient()
       .resize({
-        width: PHOTO_LIMITS.maxStoredDimension,
-        height: PHOTO_LIMITS.maxStoredDimension,
+        width: rules.maxStoredDimension,
+        height: rules.maxStoredDimension,
         fit: "inside",
         withoutEnlargement: true,
       })

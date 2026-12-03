@@ -33,6 +33,7 @@
   "exclude": [
     "node_modules",
     "scripts/generate-lifestyle-sql.mts",
-    "scripts/generate-housing-sql.mts"
+    "scripts/generate-housing-sql.mts",
+    "scripts/generate-listing-sql.mts"
   ]
 }

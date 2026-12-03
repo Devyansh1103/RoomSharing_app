@@ -177,14 +177,6 @@ export interface Listing {
   illustration: RoomIllustrationVariant;
 }
 
-export interface OwnListing extends Listing {
-  /** Sample counts only. */
-  inquiryCount: number;
-  lastEditedOn: IsoDate;
-  /** Present when status is "rejected". */
-  moderationNote?: string;
-}
-
 /* ---------- Matches, inquiries, messages ---------- */
 
 export type MatchStatus = "new" | "chatting";

@@ -14,17 +14,12 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/cn";
 import { formatBudgetRange, formatDate, formatMoney, rentBasisLabel } from "@/lib/format";
-import {
-  lifestyleKeyLabel,
-  lifestyleValueLabel,
-  listingStatusMeta,
-  verificationMeta,
-} from "@/lib/labels";
+import { lifestyleKeyLabel, lifestyleValueLabel, verificationMeta } from "@/lib/labels";
+import { STATUS_META, type ListingStatus } from "@/lib/listings/catalog";
 import type {
   BudgetRange,
   Lifestyle,
   LifestyleKey,
-  ListingStatus,
   Locality,
   Money,
   RentBasis,
@@ -252,28 +247,28 @@ export function VerificationExplainer({ checks }: { checks: VerificationCheck[] 
 /* ------------------------------ Listing status ----------------------------- */
 
 const statusTone = {
-  draft: "neutral",
-  pending_review: "info",
-  active: "success",
-  paused: "warning",
-  rejected: "danger",
-  archived: "neutral",
+  DRAFT: "neutral",
+  PENDING_REVIEW: "info",
+  ACTIVE: "success",
+  PAUSED: "warning",
+  REJECTED: "danger",
+  ARCHIVED: "neutral",
 } as const;
 
 const statusIcon: Record<ListingStatus, ReactNode> = {
-  draft: <CircleDashed />,
-  pending_review: <Clock />,
-  active: <CircleCheck />,
-  paused: <CirclePause />,
-  rejected: <CircleX />,
-  archived: <Archive />,
+  DRAFT: <CircleDashed />,
+  PENDING_REVIEW: <Clock />,
+  ACTIVE: <CircleCheck />,
+  PAUSED: <CirclePause />,
+  REJECTED: <CircleX />,
+  ARCHIVED: <Archive />,
 };
 
 /** Text label + icon so status is never communicated by colour alone. */
 export function ListingStatusBadge({ status }: { status: ListingStatus }) {
   return (
     <Badge tone={statusTone[status]} size="md" icon={statusIcon[status]}>
-      {listingStatusMeta[status].label}
+      {STATUS_META[status].label}
     </Badge>
   );
 }

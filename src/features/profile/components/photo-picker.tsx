@@ -11,22 +11,30 @@ import { FormAlert } from "@/features/auth/form-alert";
  * Client-side checks before upload, for fast feedback only. The server re-checks
  * everything from the actual bytes (type, size, dimensions) and re-encodes the image.
  */
-export async function checkPhotoFile(file: File): Promise<string | null> {
-  if (!(PHOTO_LIMITS.acceptedTypes as readonly string[]).includes(file.type)) {
+export async function checkPhotoFile(
+  file: File,
+  limits: {
+    acceptedTypes: readonly string[];
+    maxUploadBytes: number;
+    minDimension: number;
+  } = PHOTO_LIMITS,
+  shapeMessage = "This image is too long and narrow for a profile photo.",
+): Promise<string | null> {
+  if (!limits.acceptedTypes.includes(file.type)) {
     return "Use a JPEG, PNG or WebP image.";
   }
-  if (file.size > PHOTO_LIMITS.maxUploadBytes) {
-    return `Choose an image smaller than ${PHOTO_LIMITS.maxUploadBytes / (1024 * 1024)} MB.`;
+  if (file.size > limits.maxUploadBytes) {
+    return `Choose an image smaller than ${limits.maxUploadBytes / (1024 * 1024)} MB.`;
   }
   try {
     const bitmap = await createImageBitmap(file);
     const { width, height } = bitmap;
     bitmap.close();
-    if (width < PHOTO_LIMITS.minDimension || height < PHOTO_LIMITS.minDimension) {
-      return `Use an image at least ${PHOTO_LIMITS.minDimension}×${PHOTO_LIMITS.minDimension} pixels.`;
+    if (width < limits.minDimension || height < limits.minDimension) {
+      return `Use an image at least ${limits.minDimension}×${limits.minDimension} pixels.`;
     }
     if (Math.max(width, height) / Math.min(width, height) > 3) {
-      return "This image is too long and narrow for a profile photo.";
+      return shapeMessage;
     }
   } catch {
     return "This image couldn't be read. Try another file.";

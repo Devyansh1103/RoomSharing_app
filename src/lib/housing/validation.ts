@@ -35,7 +35,8 @@ const ADDRESS_LIKE =
 
 const clean = (value: string) => value.trim().replace(/\s+/g, " ");
 
-function placeName(label: string, max: number) {
+/** Area or place name (shared with listings): letters, digits, simple punctuation, no address. */
+export function placeName(label: string, max: number) {
   return z
     .string({ error: `Enter a ${label}.` })
     .transform(clean)
@@ -55,7 +56,7 @@ function placeName(label: string, max: number) {
     );
 }
 
-const citySchema = z
+export const citySchema = z
   .string({ error: "Enter a city." })
   .transform(clean)
   .pipe(
@@ -83,7 +84,8 @@ const locationSchema = z
     path: ["localities"],
   });
 
-function moneySchema(cap: number) {
+/** Integer paise, whole rupees, 0 … cap (shared with listings). */
+export function moneySchema(cap: number) {
   return z
     .number({ error: "Enter an amount in rupees." })
     .int("Enter a whole amount.")
@@ -109,7 +111,7 @@ const rentSchema = z
     path: ["min"],
   });
 
-const isoDate = z
+export const isoDate = z
   .string({ error: "Enter a date." })
   .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date.")
   .refine((v) => {
