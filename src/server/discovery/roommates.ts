@@ -3,12 +3,13 @@ import type { Prisma } from "@/generated/prisma/client";
 import { LIFESTYLE_FILTER_KEYS, type RoommateSort } from "@/lib/discovery/catalog";
 import type { DiscoveryQuery } from "@/lib/discovery/query";
 import type { RoommateActionValue, RoommateDetail, RoommatePage } from "@/lib/discovery/types";
+import type { MatchOutcome } from "@/lib/matching/types";
 import { buildPublicProfile } from "@/lib/profile/public-view";
 import type { PublicProfile } from "@/lib/profile/types";
 import { getDb } from "@/server/db";
-import { isUniqueViolation } from "@/server/http/errors";
 import { localityKey } from "@/server/housing/service";
 import { log } from "@/server/logger";
+import { activeMatchBetween, lockPair, matchIfMutual } from "@/server/matching/service";
 import { profileSelect, toViewSource, type ProfileRow } from "@/server/profile/service";
 import { decodeCursor, encodeCursor, keysetAfter } from "./cursor";
 
@@ -219,16 +220,26 @@ export async function getRoommateDetail(
   return { profile: toPublic(row), action: action?.action ?? null, own: false };
 }
 
-export type ActionError = { code: "no-profile" } | { code: "not-found" } | { code: "self" };
+export type ActionError =
+  { code: "no-profile" } | { code: "not-found" } | { code: "self" } | { code: "matched" };
 export type ActionResult =
-  | { ok: true; action: RoommateActionValue | null; changed: boolean }
+  | {
+      ok: true;
+      action: RoommateActionValue | null;
+      changed: boolean;
+      /** Set only when the server found this like to be mutual (Phase 8). */
+      match: MatchOutcome | null;
+    }
   | { ok: false; error: ActionError };
 
 /**
  * Records the viewer's current decision about a person. Idempotent: repeating the same
  * action changes nothing; a different action replaces the previous one (one row per pair,
- * enforced by a unique constraint). A like records interest only — no match is created here;
- * mutual matching is Phase 8.
+ * enforced by a unique constraint).
+ *
+ * Phase 8: a like that meets the other person's like creates the match, in the same
+ * transaction and under a lock on the pair (see matchIfMutual). A pass never does. While the
+ * pair is matched, the like can't be turned into a pass here — unmatching is the way out.
  */
 export async function setRoommateAction(
   viewerUserId: string,
@@ -249,30 +260,35 @@ export async function setRoommateAction(
   if (!target || eligible === 0) return { ok: false, error: { code: "not-found" } };
 
   const key = { actorUserId: viewerUserId, targetUserId: target.userId };
-  const existing = await db.roommateDiscoveryAction.findUnique({
-    where: { actorUserId_targetUserId: key },
-    select: { action: true },
+  return db.$transaction(async (tx): Promise<ActionResult> => {
+    await lockPair(tx, viewerUserId, target.userId);
+    const existing = await tx.roommateDiscoveryAction.findUnique({
+      where: { actorUserId_targetUserId: key },
+      select: { action: true },
+    });
+    if (action === "PASS" && (await activeMatchBetween(tx, viewerUserId, target.userId))) {
+      return { ok: false, error: { code: "matched" } };
+    }
+    const changed = existing?.action !== action;
+    if (changed) {
+      // The pair lock serialises requests for this pair, so the upsert can't race itself.
+      await tx.roommateDiscoveryAction.upsert({
+        where: { actorUserId_targetUserId: key },
+        create: { ...key, action },
+        update: { action },
+      });
+      log.info("discovery.roommate_action", { action, replaced: existing !== null });
+    }
+    // A repeated like is checked too, so likes made before matching existed still match.
+    const match = action === "LIKE" ? await matchIfMutual(tx, viewerUserId, target.userId) : null;
+    return { ok: true, action, changed, match };
   });
-  if (existing?.action === action) return { ok: true, action, changed: false };
-  try {
-    await db.roommateDiscoveryAction.upsert({
-      where: { actorUserId_targetUserId: key },
-      create: { ...key, action },
-      update: { action },
-    });
-  } catch (error) {
-    // Two identical requests racing: the other one created the row. Apply ours on top.
-    if (!isUniqueViolation(error)) throw error;
-    await db.roommateDiscoveryAction.update({
-      where: { actorUserId_targetUserId: key },
-      data: { action },
-    });
-  }
-  log.info("discovery.roommate_action", { action, replaced: existing !== null });
-  return { ok: true, action, changed: true };
 }
 
-/** Undo: removes the viewer's decision about a person, if any. Idempotent. */
+/**
+ * Undo: removes the viewer's decision about a person, if any. Idempotent. Refused while the
+ * two are matched (unmatch instead), so a match never outlives one of its likes.
+ */
 export async function clearRoommateAction(
   viewerUserId: string,
   profileId: string,
@@ -286,11 +302,17 @@ export async function clearRoommateAction(
   });
   if (!target) return { ok: false, error: { code: "not-found" } };
   if (target.userId === viewerUserId) return { ok: false, error: { code: "self" } };
-  const { count } = await db.roommateDiscoveryAction.deleteMany({
-    where: { actorUserId: viewerUserId, targetUserId: target.userId },
+  return db.$transaction(async (tx): Promise<ActionResult> => {
+    await lockPair(tx, viewerUserId, target.userId);
+    if (await activeMatchBetween(tx, viewerUserId, target.userId)) {
+      return { ok: false, error: { code: "matched" } };
+    }
+    const { count } = await tx.roommateDiscoveryAction.deleteMany({
+      where: { actorUserId: viewerUserId, targetUserId: target.userId },
+    });
+    if (count > 0) log.info("discovery.roommate_action_undone", {});
+    return { ok: true, action: null, changed: count > 0, match: null };
   });
-  if (count > 0) log.info("discovery.roommate_action_undone", {});
-  return { ok: true, action: null, changed: count > 0 };
 }
 
 /** "Show people I passed again": clears all of the viewer's passes. Likes are kept. */

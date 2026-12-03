@@ -190,6 +190,26 @@ describe("public summary and progress", () => {
     ).not.toContain("accessibilityNeeds");
   });
 
+  it("a match (Phase 8) also sees “Matches only” fields, Limited profiles included", () => {
+    const forMatch = buildHousingSummary(answers, settings, "LIMITED", "match");
+    expect(forMatch.items.map((i) => i.key)).toEqual([
+      "context",
+      "location",
+      "rent", // matches only by default
+      "accommodationTypes",
+    ]);
+    expect(forMatch.card.budget).toMatchObject({ maxMinor: 1_000_000, basis: "TOTAL" });
+    expect(JSON.stringify(forMatch)).not.toMatch(/Infopark|STEP_FREE|Step-free/);
+    expect(buildHousingSummary(answers, settings, "HIDDEN", "match").items).toEqual([]);
+    const forced = {
+      ...settings,
+      accessibilityNeeds: { visibility: "MATCHES" as const, importance: null },
+    };
+    expect(
+      buildHousingSummary(answers, forced, "DISCOVERABLE", "match").items.map((i) => i.key),
+    ).not.toContain("accessibilityNeeds");
+  });
+
   it("progress counts only fields that apply to the situation", () => {
     const seeker = computeHousingProgress(answers);
     const host = computeHousingProgress({

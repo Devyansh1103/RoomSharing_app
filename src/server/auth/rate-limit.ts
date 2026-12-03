@@ -109,6 +109,10 @@ export const limiters = {
   discoveryReadsPerUser: new FixedWindowLimiter({ limit: 600, windowMs: ONE_HOUR }),
   /** Like / pass / undo / reset per user (Phase 7): stops scripted mass-liking. */
   roommateActionsPerUser: new FixedWindowLimiter({ limit: 300, windowMs: ONE_HOUR }),
+  /** Match list, detail and compatibility reads per user (Phase 8). */
+  matchReadsPerUser: new FixedWindowLimiter({ limit: 600, windowMs: ONE_HOUR }),
+  /** Unmatches per user (Phase 8). */
+  unmatchesPerUser: new FixedWindowLimiter({ limit: 30, windowMs: ONE_HOUR }),
   /** Save / unsave listing per user (Phase 7). */
   savedListingChangesPerUser: new FixedWindowLimiter({ limit: 300, windowMs: ONE_HOUR }),
 };

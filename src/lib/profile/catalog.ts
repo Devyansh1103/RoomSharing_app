@@ -31,19 +31,19 @@ export const visibilityText: Record<
     label: "Discoverable",
     summary: "People can find you, and see your full public profile.",
     detail:
-      "Signed-in members can see your name, photo, what you do, bio, about-me answers and interests, plus any lifestyle answers and housing preferences you set to “On my profile”.",
+      "Signed-in members can see your name, photo, what you do, bio, about-me answers and interests, plus any lifestyle answers and housing preferences you set to “On my profile”. People you match with also see answers set to “Matches only”.",
   },
   LIMITED: {
     label: "Limited",
     summary: "People can find you, but see only the basics.",
     detail:
-      "Signed-in members see your name, photo, occupation category and interests. Your bio, role, about-me answers, lifestyle answers and housing preferences stay hidden.",
+      "Signed-in members see your name, photo, occupation category and interests; your bio, role, about-me answers, lifestyle answers and housing preferences stay hidden from them. People you match with see your full profile, including answers set to “On my profile” or “Matches only”.",
   },
   HIDDEN: {
     label: "Hidden",
     summary: "Nobody else can see your profile.",
     detail:
-      "You won't appear to other members, and links to your profile show “not found”. You can change this any time.",
+      "You won't appear to other members, and links to your profile show “not found”. People you've already matched with see you as unavailable. You can change this any time.",
   },
 };
 

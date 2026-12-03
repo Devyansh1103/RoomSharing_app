@@ -69,6 +69,12 @@ export function actionErrorResponse(error: ActionError) {
       return jsonError(404, "NOT_FOUND", "This person isn't available in discovery.");
     case "self":
       return jsonError(422, "CANNOT_ACT_ON_SELF", "You can't like or pass on your own profile.");
+    case "matched":
+      return jsonError(
+        409,
+        "MATCH_EXISTS",
+        "You're matched with this person. To change that, unmatch from your matches.",
+      );
   }
 }
 

@@ -27,16 +27,16 @@ export const IMPORTANCE_LEVELS: Importance[] = [
 export const visibilityLabel: Record<AnswerVisibility, { label: string; description: string }> = {
   DISCOVERY: {
     label: "On my profile",
-    description: "Shown to signed-in members if your profile is Discoverable.",
+    description: "Shown to signed-in members if your profile is Discoverable, and to your matches.",
   },
   MATCHES: {
     label: "Matches only",
     description:
-      "Reserved for people you match with. Matching isn't live yet, so nobody sees it for now.",
+      "Shown only to people you've matched with (you're both interested), and used for your compatibility with them.",
   },
   PRIVATE: {
     label: "Only me",
-    description: "Never shown to anyone. May be used privately by future matching.",
+    description: "Never shown to anyone, and not used for compatibility.",
   },
 };
 

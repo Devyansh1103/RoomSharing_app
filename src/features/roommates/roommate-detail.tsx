@@ -13,6 +13,7 @@ import {
   PublicProfileDetails,
   toCardData,
 } from "@/features/profile/components/public-profile-preview";
+import { MatchDialog, type NewMatch } from "@/features/matches/match-dialog";
 import type { RoommateActionValue, RoommateDetail } from "@/lib/discovery/types";
 import { firstName, useRoommateActions } from "./use-roommate-actions";
 
@@ -23,6 +24,7 @@ export function RoommateDetailView({ detail }: { detail: RoommateDetail }) {
   const actions = useRoommateActions();
   const [action, setAction] = useState<RoommateActionValue | null>(detail.action);
   const [gone, setGone] = useState(false);
+  const [newMatch, setNewMatch] = useState<NewMatch | null>(null);
   const busy = actions.busy.has(profile.id);
   const name = firstName(profile.displayName);
 
@@ -35,16 +37,22 @@ export function RoommateDetailView({ detail }: { detail: RoommateDetail }) {
       return;
     }
     setAction(next);
+    if (outcome.match?.isNew) {
+      setNewMatch({ id: outcome.match.id, person: profile });
+      return;
+    }
     toast(
-      next === "LIKE"
-        ? {
-            tone: "success",
-            title: `Interest in ${name} saved`,
-            description: "They aren't notified.",
-          }
-        : next === "PASS"
-          ? { title: `Passed on ${name}` }
-          : { title: "Choice undone" },
+      outcome.match
+        ? { tone: "success", title: `You're already matched with ${name}` }
+        : next === "LIKE"
+          ? {
+              tone: "success",
+              title: `Interest in ${name} saved`,
+              description: "It stays private unless they're interested in you too.",
+            }
+          : next === "PASS"
+            ? { title: `Passed on ${name}` }
+            : { title: "Choice undone" },
     );
   };
 
@@ -108,8 +116,7 @@ export function RoommateDetailView({ detail }: { detail: RoommateDetail }) {
               </div>
             )}
             <p className="text-caption text-ink-muted">
-              Your choice is private. Matching (when you&apos;re both interested) comes in a later
-              update.
+              Your choice is private. If you&apos;re both interested, it&apos;s a match.
             </p>
           </Card>
         </div>
@@ -128,6 +135,7 @@ export function RoommateDetailView({ detail }: { detail: RoommateDetail }) {
           </p>
         </div>
       </div>
+      <MatchDialog match={newMatch} onClose={() => setNewMatch(null)} />
     </PageContainer>
   );
 }

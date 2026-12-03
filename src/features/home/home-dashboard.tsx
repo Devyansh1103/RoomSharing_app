@@ -8,16 +8,16 @@ import { PageContainer, PageHeader, SectionHeader } from "@/components/layout/pa
 import { listingCardFromDemo, PropertyListingCard } from "@/components/product/listing-card";
 import { ProfileCompletion } from "@/components/product/profile-completion";
 import { Avatar } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { demoListings, demoMatches, findDemoRoommate } from "@/data/demo";
+import { demoListings } from "@/data/demo";
 import { useSession } from "@/features/auth/session-provider";
 import { useDemoSession } from "@/features/demo-session/demo-session";
+import { matchedOn } from "@/features/matches/matches-view";
 import { useListingPreviews } from "@/features/rooms/listing-previews";
-import { formatDate } from "@/lib/format";
+import type { MatchListItem } from "@/lib/matching/types";
 
-export function HomeDashboard() {
+export function HomeDashboard({ recentMatches }: { recentMatches: MatchListItem[] }) {
   const { persona, setPersona } = useDemoSession();
   const previews = useListingPreviews();
   const isNew = persona === "new";
@@ -97,37 +97,47 @@ export function HomeDashboard() {
             <SectionHeader
               id="matches-heading"
               title="Recent matches"
-              link={isNew ? undefined : { href: "/matches", label: "All matches" }}
+              link={
+                recentMatches.length > 0 ? { href: "/matches", label: "All matches" } : undefined
+              }
             />
-            {isNew ? (
+            {recentMatches.length === 0 ? (
               <EmptyState
                 icon={<HeartHandshake />}
                 title="No matches yet"
-                description="When you and someone else are both interested, you'll match and can start chatting."
+                description="When you and someone else are both interested in each other, it's a match and they'll show up here."
                 action={<ButtonLink href="/discover/roommates">Discover roommates</ButtonLink>}
               />
             ) : (
               <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
-                {demoMatches.map((match) => {
-                  const person = findDemoRoommate(match.profileId);
-                  if (!person) return null;
+                {recentMatches.map((match) => {
+                  const profile = match.counterpart.profile;
                   return (
                     <li key={match.id} className="flex items-center gap-3 px-4 py-3">
-                      <Avatar name={person.displayName} tone={person.portraitTone} size="md" />
+                      <Avatar
+                        name={profile?.displayName ?? "Unavailable"}
+                        src={profile?.photo?.url}
+                        size="md"
+                      />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-body-sm font-semibold text-ink">
-                          {person.displayName}
+                          {profile?.displayName ?? "Member unavailable"}
                         </p>
                         <p className="truncate text-caption text-ink-muted">
-                          Matched {formatDate(match.matchedOn)} · {person.occupation.title}
+                          Matched {matchedOn(match.matchedAt)}
+                          {match.counterpart.compatibility?.score != null &&
+                            ` · about ${match.counterpart.compatibility.score}% estimated fit`}
                         </p>
                       </div>
-                      {match.status === "new" && <Badge tone="coral">New</Badge>}
                       <Link
-                        href={`/messages/${match.conversationId}`}
+                        href={`/matches/${match.id}`}
                         className="shrink-0 rounded-md px-2 py-1 text-label font-semibold text-primary-700 hover:bg-primary-50"
                       >
-                        Message<span className="sr-only"> {person.displayName}</span>
+                        View
+                        <span className="sr-only">
+                          {" "}
+                          match with {profile?.displayName ?? "this member"}
+                        </span>
                       </Link>
                     </li>
                   );

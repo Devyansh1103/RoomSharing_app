@@ -44,7 +44,8 @@ export const housingInclude = {
   settings: true,
 } satisfies Prisma.HousingPreferencesInclude;
 
-type Row = Prisma.HousingPreferencesGetPayload<{ include: typeof housingInclude }>;
+export type HousingRow = Prisma.HousingPreferencesGetPayload<{ include: typeof housingInclude }>;
+type Row = HousingRow;
 
 const field = (key: string) => FIELDS.find((f) => f.key === key)!;
 const activeOption = (f: Field, value: string | null) =>
@@ -153,7 +154,8 @@ function scalarData(answers: Partial<Record<string, HousingValue | null | undefi
   return data;
 }
 
-function effectiveSettings(row: Row): Record<string, FieldSetting> {
+/** Each field's visibility and importance, with defaults for fields never set. */
+export function effectiveSettings(row: Row): Record<string, FieldSetting> {
   const stored = new Map(row.settings.map((s) => [s.fieldKey, s]));
   return Object.fromEntries(
     FIELDS.map((f) => {
@@ -189,6 +191,15 @@ function toOwner(row: Row, profileVisibility: ProfileVisibility): OwnerHousing {
 export function sharedHousingSummary(row: Row | null): HousingSummary | null {
   if (!row) return null;
   return buildHousingSummary(rowToAnswers(row), effectiveSettings(row), "DISCOVERABLE");
+}
+
+/** What a mutual match may see (Phase 8): "On my profile" and "Matches only" fields. */
+export function matchHousingSummary(
+  row: Row | null,
+  profileVisibility: ProfileVisibility,
+): HousingSummary | null {
+  if (!row) return null;
+  return buildHousingSummary(rowToAnswers(row), effectiveSettings(row), profileVisibility, "match");
 }
 
 async function findOwn(userId: string) {

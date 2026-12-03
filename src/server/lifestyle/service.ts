@@ -26,13 +26,15 @@ import { log } from "@/server/logger";
  * the userId from the validated session; the row is found through the user's own profile.
  */
 
-type Row = Record<string, unknown> & {
+export type LifestyleRow = Record<string, unknown> & {
   id: string;
   version: number;
   createdAt: Date;
   updatedAt: Date;
   settings: { questionKey: string; visibility: string; importance: string | null }[];
 };
+
+type Row = LifestyleRow;
 
 const activeValue = (question: Question, value: string) =>
   question.kind !== "timeRange" &&
@@ -84,7 +86,8 @@ function answersToData(answers: Partial<Record<string, AnswerValue | null | unde
   return data;
 }
 
-function effectiveSettings(row: Row): Record<string, AnswerSetting> {
+/** Each answer's visibility and importance, with defaults for answers never set. */
+export function effectiveSettings(row: Row): Record<string, AnswerSetting> {
   const stored = new Map(row.settings.map((s) => [s.questionKey, s]));
   return Object.fromEntries(
     QUESTIONS.map((question) => {
@@ -122,6 +125,20 @@ function toOwnerLifestyle(row: Row, profileVisibility: ProfileVisibility): Owner
 export function sharedLifestyleSummary(row: Row | null): LifestyleSummary {
   if (!row) return { items: [], tags: [] };
   return buildLifestyleSummary(rowToAnswers(row), effectiveSettings(row), "DISCOVERABLE");
+}
+
+/** What a mutual match may see (Phase 8): "On my profile" and "Matches only" answers. */
+export function matchLifestyleSummary(
+  row: Row | null,
+  profileVisibility: ProfileVisibility,
+): LifestyleSummary {
+  if (!row) return { items: [], tags: [] };
+  return buildLifestyleSummary(
+    rowToAnswers(row),
+    effectiveSettings(row),
+    profileVisibility,
+    "match",
+  );
 }
 
 export const lifestyleInclude = { settings: true } satisfies Prisma.LifestylePreferencesInclude;

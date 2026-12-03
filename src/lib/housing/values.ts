@@ -11,6 +11,7 @@ import {
   SECTIONS,
   type Field,
   type HousingContext,
+  type Visibility,
 } from "./catalog";
 import type {
   AmenitiesAnswer,
@@ -107,14 +108,27 @@ export function answerText(field: Field, value: HousingValue): string {
 }
 
 /**
- * Public housing summary (decision D49). Only for Discoverable profiles; only fields set to
- * "On my profile" that apply to the person's context; health fields never; importance and
+ * Who a summary is for: any member ("discovery", fields "On my profile") or a mutual match
+ * ("match", Phase 8: also "Matches only" fields, Limited profiles included; D89).
+ */
+export type SummaryAudience = "discovery" | "match";
+
+export const AUDIENCE_VISIBILITIES: Record<SummaryAudience, readonly Visibility[]> = {
+  discovery: ["DISCOVERY"],
+  match: ["DISCOVERY", "MATCHES"],
+};
+
+/**
+ * Housing summary for another person (decision D49). Only fields that apply to the person's
+ * context and that the audience may see (see SummaryAudience); for discovery, only
+ * Discoverable profiles. Health fields never (they only allow "Only me"); importance never;
  * landmarks/commute (private by default) only if explicitly shared. Locations are area-level.
  */
 export function buildHousingSummary(
   answers: HousingAnswers,
   settings: Record<string, FieldSetting>,
   profileVisibility: "DISCOVERABLE" | "LIMITED" | "HIDDEN",
+  audience: SummaryAudience = "discovery",
 ): HousingSummary {
   const context = contextOf(answers);
   const summary: HousingSummary = {
@@ -123,13 +137,18 @@ export function buildHousingSummary(
     tags: [],
     card: { localities: [], budget: null, moveInFrom: null },
   };
-  if (profileVisibility !== "DISCOVERABLE" || !context) return summary;
+  if (profileVisibility === "HIDDEN" || !context) return summary;
+  if (audience === "discovery" && profileVisibility !== "DISCOVERABLE") return summary;
+  const visible = AUDIENCE_VISIBILITIES[audience];
   for (const field of FIELDS) {
     if (!appliesTo(field, context)) continue;
     const value = answers[field.key];
     if (!isAnswered(field, value)) continue;
     const setting = settings[field.key] ?? defaultFieldSetting(field);
-    if (setting.visibility !== "DISCOVERY" || !allowedVisibilities(field).includes("DISCOVERY"))
+    if (
+      !visible.includes(setting.visibility) ||
+      !allowedVisibilities(field).includes(setting.visibility)
+    )
       continue;
     if (field.key === "context") summary.context = context;
     summary.items.push({

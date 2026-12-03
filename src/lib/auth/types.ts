@@ -63,4 +63,7 @@ export type ApiErrorCode =
   // Phase 7: discovery
   | "CANNOT_ACT_ON_SELF"
   | "CANNOT_SAVE_OWN_LISTING"
-  | "SAVED_LIMIT_REACHED";
+  | "SAVED_LIMIT_REACHED"
+  // Phase 8 — matches
+  | "MATCH_NOT_FOUND"
+  | "MATCH_EXISTS";

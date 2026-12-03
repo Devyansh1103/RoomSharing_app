@@ -184,6 +184,54 @@ describe("buildLifestyleSummary (public view rule)", () => {
     );
     expect(summary.items.map((i) => i.key)).not.toContain("petAllergy");
   });
+
+  describe("for a match (Phase 8)", () => {
+    const shared = {
+      ...settings,
+      smoking: { visibility: "MATCHES" as const, importance: "MUST_HAVE" as const },
+      cleaningFrequency: { visibility: "PRIVATE" as const, importance: null },
+    };
+
+    it("adds “Matches only” answers; “Only me” and declined answers stay out", () => {
+      const keys = buildLifestyleSummary(answers, shared, "DISCOVERABLE", "match").items.map(
+        (i) => i.key,
+      );
+      expect(keys).toEqual(expect.arrayContaining(["smoking", "bedtime", "sleepSchedule"]));
+      expect(keys).not.toContain("cleaningFrequency"); // only me
+      expect(keys).not.toContain("guestFrequency"); // prefer not to say
+      // Discovery still sees neither the matches-only nor the private answers.
+      const publicKeys = buildLifestyleSummary(answers, shared, "DISCOVERABLE").items.map(
+        (i) => i.key,
+      );
+      expect(publicKeys).not.toContain("smoking");
+      expect(publicKeys).not.toContain("bedtime");
+    });
+
+    it("shows a Limited profile's answers to a match, never a Hidden one's", () => {
+      expect(
+        buildLifestyleSummary(answers, shared, "LIMITED", "match").items.length,
+      ).toBeGreaterThan(0);
+      expect(buildLifestyleSummary(answers, shared, "HIDDEN", "match")).toEqual({
+        items: [],
+        tags: [],
+      });
+    });
+
+    it("never includes importance, and never a health answer even if forced", () => {
+      const forced = {
+        ...shared,
+        petAllergy: { visibility: "MATCHES" as const, importance: null },
+      };
+      const summary = buildLifestyleSummary(
+        { ...answers, petAllergy: "YES" },
+        forced,
+        "DISCOVERABLE",
+        "match",
+      );
+      expect(summary.items.map((i) => i.key)).not.toContain("petAllergy");
+      expect(JSON.stringify(summary)).not.toMatch(/MUST_HAVE|importance/i);
+    });
+  });
 });
 
 describe("missing data", () => {

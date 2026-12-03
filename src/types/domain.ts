@@ -102,7 +102,8 @@ export interface CompatibilityEstimate {
   score: number;
   highlights: string[];
   differences: string[];
-  isSample: true;
+  /** True for Phase 1 hand-written samples; false for real estimates (Phase 8 matches). */
+  isSample: boolean;
 }
 
 /* ---------- People ---------- */

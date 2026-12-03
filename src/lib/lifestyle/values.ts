@@ -71,24 +71,42 @@ export function answerText(question: Question, value: AnswerValue): string {
 }
 
 /**
- * Public lifestyle summary (decision D40). Shown only when the profile is Discoverable;
- * includes only answers whose visibility is "On my profile" (DISCOVERY), skipping
- * unanswered and "Prefer not to say". Importance is never included.
+ * Who a summary is for. "discovery": any signed-in member (answers "On my profile" only).
+ * "match": someone the person has mutually matched with (Phase 8), who may also see
+ * "Matches only" answers, and sees them even when the profile is Limited (D89).
+ */
+export type SummaryAudience = "discovery" | "match";
+
+/** Visibility levels an audience may see. "Only me" is never in either list. */
+export const AUDIENCE_VISIBILITIES: Record<SummaryAudience, readonly AnswerVisibility[]> = {
+  discovery: ["DISCOVERY"],
+  match: ["DISCOVERY", "MATCHES"],
+};
+
+/**
+ * Lifestyle summary for another person (decision D40). For discovery: only when the profile is
+ * Discoverable, and only answers set to "On my profile" (DISCOVERY). For a match: also
+ * "Matches only" answers, Limited profiles included. Unanswered and "Prefer not to say" are
+ * skipped; importance is never included; a visibility the question doesn't allow counts as
+ * private.
  */
 export function buildLifestyleSummary(
   answers: LifestyleAnswers,
   settings: Record<string, AnswerSetting>,
   profileVisibility: "DISCOVERABLE" | "LIMITED" | "HIDDEN",
+  audience: SummaryAudience = "discovery",
 ): LifestyleSummary {
   const summary: LifestyleSummary = { items: [], tags: [] };
-  if (profileVisibility !== "DISCOVERABLE") return summary;
+  if (profileVisibility === "HIDDEN") return summary;
+  if (audience === "discovery" && profileVisibility !== "DISCOVERABLE") return summary;
+  const visible = AUDIENCE_VISIBILITIES[audience];
   for (const question of QUESTIONS) {
     const value = answers[question.key];
     if (!isAnswered(value) || isDeclined(value)) continue;
     const setting = settings[question.key] ?? defaultSetting(question);
     // Defence in depth: a visibility the question doesn't allow is treated as private.
-    if (setting.visibility !== "DISCOVERY") continue;
-    if (!allowedVisibilities(question).includes("DISCOVERY")) continue;
+    if (!visible.includes(setting.visibility)) continue;
+    if (!allowedVisibilities(question).includes(setting.visibility)) continue;
     summary.items.push({
       key: question.key,
       question: question.question,

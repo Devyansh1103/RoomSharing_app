@@ -704,8 +704,9 @@ function Review({
       })}
       <p className="text-caption text-ink-muted">
         On my profile: shown to signed-in members while your profile is Discoverable (areas only,
-        never an address). Matches only: reserved for people you match with — nobody sees it yet.
-        Only me: never shown.
+        never an address), and to your matches. Matches only: shown only to people you&apos;ve
+        matched with. Both are used for your compatibility with a match. Only me: never shown, and
+        not used for compatibility.
       </p>
     </div>
   );

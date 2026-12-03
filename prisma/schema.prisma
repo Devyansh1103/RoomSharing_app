@@ -1,5 +1,5 @@
-// Prisma schema. Phases 2–7: accounts, profiles, lifestyle and housing preferences, listings,
-// discovery actions and saved listings.
+// Prisma schema. Phases 2–8: accounts, profiles, lifestyle and housing preferences, listings,
+// discovery actions, saved listings and roommate matches.
 // Phase 3 adds the user profile (public-facing, separate from private account data),
 // interests, profile photos and the media store. Lifestyle, housing, listing and
 // matching models belong to later phases (TRD §5) and must arrive in their own migrations.
@@ -51,6 +51,11 @@ model User {
   discoveryActionsGiven    RoommateDiscoveryAction[] @relation("ActionActor")
   discoveryActionsReceived RoommateDiscoveryAction[] @relation("ActionTarget")
   savedListings            SavedListing[]
+
+  /// Phase 8: matches, stored once per pair in canonical order (see Match).
+  matchesAsLow     Match[] @relation("MatchLow")
+  matchesAsHigh    Match[] @relation("MatchHigh")
+  matchesUnmatched Match[] @relation("MatchUnmatchedBy")
 
   @@map("users")
 }
@@ -564,7 +569,7 @@ model ListingStatusChange {
 // ─────────────────────────────── Phase 7: discovery ───────────────────────────────
 
 /// A person's decision about another person in roommate discovery (KB §9, PRD §8.4).
-/// LIKE records interest only — a mutual match is created by the matching phase (Phase 8).
+/// LIKE records interest; two LIKEs between eligible people create a Match (Phase 8).
 enum RoommateAction {
   LIKE
   PASS
@@ -604,4 +609,41 @@ model SavedListing {
   @@index([userId, createdAt])
   @@index([listingId])
   @@map("saved_listings")
+}
+
+// ─────────────────────────────── Phase 8: matches ───────────────────────────────
+
+/// ACTIVE: both people liked each other and neither has unmatched since.
+/// UNMATCHED: one of them ended it. The row is kept (history, Phase 13 safety tooling) and
+/// is reactivated if the pair ever becomes mutual again.
+enum MatchStatus {
+  ACTIVE
+  UNMATCHED
+}
+
+/// TRD §5 "Match" (user_a, user_b, status, created_at; normalized pair uniqueness). One row
+/// per pair: `userLowId` is the smaller UUID (a CHECK enforces the order, which also rules
+/// out matching yourself), so the same two people can never have two rows. Created only by
+/// the server, inside the like transaction, when both people like each other.
+model Match {
+  id                String      @id @default(uuid()) @db.Uuid
+  userLowId         String      @map("user_low_id") @db.Uuid
+  userLow           User        @relation("MatchLow", fields: [userLowId], references: [id], onDelete: Cascade)
+  userHighId        String      @map("user_high_id") @db.Uuid
+  userHigh          User        @relation("MatchHigh", fields: [userHighId], references: [id], onDelete: Cascade)
+  status            MatchStatus @default(ACTIVE)
+  /// When the pair first matched.
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// When the current (or last) active period began; equals createdAt unless re-matched.
+  matchedAt         DateTime    @default(now()) @map("matched_at") @db.Timestamptz(3)
+  unmatchedAt       DateTime?   @map("unmatched_at") @db.Timestamptz(3)
+  unmatchedByUserId String?     @map("unmatched_by_user_id") @db.Uuid
+  unmatchedBy       User?       @relation("MatchUnmatchedBy", fields: [unmatchedByUserId], references: [id], onDelete: SetNull)
+  updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([userLowId, userHighId])
+  /// "My matches", newest first, for either side of the pair.
+  @@index([userLowId, status, matchedAt])
+  @@index([userHighId, status, matchedAt])
+  @@map("matches")
 }

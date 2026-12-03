@@ -3,11 +3,16 @@
 import { useCallback, useRef, useState } from "react";
 import { deleteJson, postJson } from "@/features/auth/api-client";
 import type { RoommateActionValue } from "@/lib/discovery/types";
+import type { MatchOutcome } from "@/lib/matching/types";
 
 export type ActionOutcome =
-  | { ok: true }
-  /** `gone`: the person is no longer in discovery (hidden, deactivated, …). */
-  | { ok: false; gone: boolean; message: string };
+  /** `match`: set only when the server found the like to be mutual (Phase 8). */
+  | { ok: true; match: MatchOutcome | null }
+  /**
+   * `gone`: the person is no longer in discovery (hidden, deactivated, …).
+   * `matched`: refused because you're matched with them (unmatch instead).
+   */
+  | { ok: false; gone: boolean; matched: boolean; message: string };
 
 /**
  * Like / pass / undo through the API. One request per person at a time: further clicks,
@@ -27,11 +32,19 @@ export function useRoommateActions() {
       inFlight.current.add(profileId);
       setBusy(new Set(inFlight.current));
       const url = `/api/discovery/roommates/${profileId}/action`;
-      const result = action ? await postJson(url, { action }) : await deleteJson(url);
+      const result = action
+        ? await postJson<{ match?: MatchOutcome | null }>(url, { action })
+        : await deleteJson<{ match?: MatchOutcome | null }>(url);
       inFlight.current.delete(profileId);
       setBusy(new Set(inFlight.current));
-      if (result.ok) return { ok: true };
-      return { ok: false, gone: result.status === 404, message: result.message };
+      // The browser never decides a match: it only reports what the server returned.
+      if (result.ok) return { ok: true, match: result.data.match ?? null };
+      return {
+        ok: false,
+        gone: result.status === 404,
+        matched: result.status === 409,
+        message: result.message,
+      };
     },
     [],
   );

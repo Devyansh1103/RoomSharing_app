@@ -42,6 +42,7 @@ import { toSearchParams, type FilterValues } from "@/lib/discovery/query";
 import type { RoommateActionValue, RoommatePage } from "@/lib/discovery/types";
 import type { ProfileVisibilityValue } from "@/lib/profile/catalog";
 import type { PublicProfile } from "@/lib/profile/types";
+import { MatchDialog, type NewMatch } from "@/features/matches/match-dialog";
 import { PersonModal } from "./person-modal";
 import { SwipeDeck } from "./swipe-deck";
 import { firstName, useRoommateActions } from "./use-roommate-actions";
@@ -61,8 +62,9 @@ const PREFETCH_AT = 3;
 
 /**
  * Roommate discovery: one person at a time (swipe or buttons) or a grid. Each choice is saved
- * on the server before the card moves on. A like records interest only — matching (both
- * people interested) arrives in Phase 8, so nobody is notified and nothing else is created.
+ * on the server before the card moves on. A like stays private unless the other person likes
+ * back: then the server creates the match and says so in its response, and only then does the
+ * "It's a match" dialog open (Phase 8).
  */
 export function DiscoverRoommates({
   initial,
@@ -85,6 +87,7 @@ export function DiscoverRoommates({
   const [choices, setChoices] = useState<{ id: string; action: RoommateActionValue }[]>([]);
   const [previewing, setPreviewing] = useState<PublicProfile | null>(null);
   const [resetting, setResetting] = useState(false);
+  const [newMatch, setNewMatch] = useState<NewMatch | null>(null);
 
   const decisionOf = (id: string) => choices.find((c) => c.id === id)?.action;
   const queue = people.filter((p) => !decisionOf(p.id));
@@ -139,14 +142,20 @@ export function DiscoverRoommates({
     ]);
     setPreviewing(null);
     if (wasQueued) topUp(queue.length - 1);
+    if (outcome.match?.isNew) {
+      setNewMatch({ id: outcome.match.id, person });
+      return;
+    }
     toast(
-      action === "LIKE"
-        ? {
-            tone: "success",
-            title: `Interest in ${name} saved`,
-            description: "They aren't notified. Matching opens in a later update.",
-          }
-        : { title: `Passed on ${name}`, description: "You can undo this below." },
+      outcome.match
+        ? { tone: "success", title: `You're already matched with ${name}` }
+        : action === "LIKE"
+          ? {
+              tone: "success",
+              title: `Interest in ${name} saved`,
+              description: "It stays private unless they're interested in you too.",
+            }
+          : { title: `Passed on ${name}`, description: "You can undo this below." },
     );
   };
 
@@ -402,8 +411,8 @@ export function DiscoverRoommates({
                 <h2 className="text-subheading font-semibold text-ink">How this works</h2>
                 <ul className="mt-2 list-disc space-y-1.5 pl-5 text-body-sm text-ink-muted">
                   <li>
-                    &ldquo;Interested&rdquo; is private. Nobody is told — matching (when you&apos;re
-                    both interested) comes in a later update.
+                    &ldquo;Interested&rdquo; is private. If they&apos;re interested in you too,
+                    it&apos;s a match and you&apos;ll both find each other in Matches.
                   </li>
                   <li>People you pass on won&apos;t be shown again unless you undo.</li>
                   <li>You only see what each person chose to share — never contact details.</li>
@@ -452,6 +461,7 @@ export function DiscoverRoommates({
         )}
       </div>
 
+      <MatchDialog match={newMatch} onClose={() => setNewMatch(null)} />
       <PersonModal
         person={previewing}
         busy={previewing ? actions.busy.has(previewing.id) : false}

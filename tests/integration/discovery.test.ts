@@ -587,6 +587,7 @@ describe("like and pass", () => {
       profileId: other.profileId,
       action: "LIKE",
       changed: true,
+      match: null,
     });
 
     const again = await act(viewer.cookie, other.profileId, { action: "LIKE" });
@@ -623,15 +624,15 @@ describe("like and pass", () => {
     expect(await getDb().roommateDiscoveryAction.count()).toBe(1);
   });
 
-  it("a like is interest only: the other person's view and feed are unchanged", async () => {
+  it("a one-sided like is interest only: the other person can't tell", async () => {
     const viewer = await person("viewer");
     const other = await person("other");
     await act(viewer.cookie, other.profileId, { action: "LIKE" });
-    await act(other.cookie, viewer.profileId, { action: "LIKE" });
-    // Both likes are stored separately; nothing else is created (no match yet — Phase 8).
-    expect(await getDb().roommateDiscoveryAction.count()).toBe(2);
+    // Nothing besides the like is created (mutual likes are covered in matching.test.ts).
+    expect(await getDb().roommateDiscoveryAction.count()).toBe(1);
+    expect(await getDb().match.count()).toBe(0);
     const theirView = await json(await detail(other.cookie, viewer.profileId));
-    expect(theirView.action).toBe("LIKE"); // their own action, not the viewer's
+    expect(theirView.action).toBeNull(); // their own action (none), never the viewer's
     expect(JSON.stringify(theirView)).not.toMatch(/likedYou|mutual|match/i);
   });
 
@@ -711,11 +712,32 @@ describe("like and pass", () => {
   it("answers 503 and stores nothing when the database fails mid-request", async () => {
     const viewer = await person("viewer");
     const other = await person("other");
+    // The like is written inside a transaction (Phase 8): fail its upsert there, so this also
+    // checks that the transaction rolls back.
+    const db = getDb();
+    const realTransaction = db.$transaction.bind(db) as (
+      fn: (tx: object) => Promise<unknown>,
+    ) => Promise<unknown>;
+    const failing = (tx: object) =>
+      new Proxy(tx, {
+        get(target, prop, receiver) {
+          const value = Reflect.get(target, prop, receiver);
+          if (prop !== "roommateDiscoveryAction") return value;
+          return new Proxy(value as object, {
+            get(delegate, method, r) {
+              if (method !== "upsert") return Reflect.get(delegate, method, r);
+              return () =>
+                Promise.reject(
+                  Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
+                );
+            },
+          });
+        },
+      });
     const spy = vi
-      .spyOn(getDb().roommateDiscoveryAction, "upsert")
-      .mockRejectedValueOnce(
-        Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }),
-      );
+      .spyOn(db, "$transaction")
+      .mockImplementationOnce(((fn: (tx: object) => Promise<unknown>) =>
+        realTransaction((tx) => fn(failing(tx)))) as never);
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const r = await act(viewer.cookie, other.profileId, { action: "LIKE" });
