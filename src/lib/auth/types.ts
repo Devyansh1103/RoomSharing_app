@@ -66,4 +66,12 @@ export type ApiErrorCode =
   | "SAVED_LIMIT_REACHED"
   // Phase 8 — matches
   | "MATCH_NOT_FOUND"
-  | "MATCH_EXISTS";
+  | "MATCH_EXISTS"
+  // Phase 9: listing inquiries
+  | "INQUIRY_NOT_FOUND"
+  | "INQUIRY_EXISTS"
+  | "INQUIRY_NOT_ALLOWED"
+  | "INQUIRY_INVALID_TRANSITION"
+  | "INQUIRY_ACTION_FORBIDDEN"
+  | "CANNOT_INQUIRE_OWN_LISTING"
+  | "PROFILE_HIDDEN";

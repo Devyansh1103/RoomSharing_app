@@ -5,6 +5,7 @@ import {
   HeartHandshake,
   House,
   MessageCircle,
+  MessageSquareText,
   Settings,
   UsersRound,
   type LucideIcon,
@@ -47,6 +48,15 @@ export const navItems: NavItem[] = [
     icon: HeartHandshake,
     group: "connect",
     mobileBar: true,
+  },
+  {
+    href: "/inquiries",
+    label: "Room inquiries",
+    shortLabel: "Inquiries",
+    icon: MessageSquareText,
+    group: "connect",
+    // The bottom bar is full; on phones it's in the account menu with listings and profile.
+    mobileBar: false,
   },
   {
     href: "/messages",

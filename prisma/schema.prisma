@@ -57,6 +57,10 @@ model User {
   matchesAsHigh    Match[] @relation("MatchHigh")
   matchesUnmatched Match[] @relation("MatchUnmatchedBy")
 
+  /// Phase 9: inquiries this account sent about other people's listings. Inquiries it
+  /// received are reached through its listings (the recipient is the listing's owner).
+  listingInquiriesSent ListingInquiry[]
+
   @@map("users")
 }
 
@@ -499,6 +503,7 @@ model Listing {
   photos        ListingPhoto[]
   statusChanges ListingStatusChange[]
   savedBy       SavedListing[]
+  inquiries     ListingInquiry[]
 
   @@index([ownerUserId, status])
   @@index([status, region, city])
@@ -646,4 +651,54 @@ model Match {
   @@index([userLowId, status, matchedAt])
   @@index([userHighId, status, matchedAt])
   @@map("matches")
+}
+
+// ─────────────────────────────── Phase 9: listing inquiries ───────────────────────────────
+
+/// Inquiry lifecycle. Transitions are enforced on the server only (src/lib/inquiries/lifecycle.ts,
+/// src/server/inquiries/service.ts):
+/// PENDING → VIEWED | ACCEPTED | DECLINED | WITHDRAWN; VIEWED → ACCEPTED | DECLINED | WITHDRAWN;
+/// ACCEPTED → CLOSED. DECLINED, WITHDRAWN and CLOSED are final.
+/// ACCEPTED means the provider is open to talking further: it is not a reservation, booking,
+/// tenant selection, lease, payment or roommate match.
+enum InquiryStatus {
+  PENDING
+  VIEWED
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+  CLOSED
+}
+
+/// TRD §5 "ListingInquiry": a member asks a listing's provider about the room. Separate from
+/// roommate likes, matches and saved listings, and it never creates any of them (or a chat).
+/// The recipient is the listing's owner, read from `listings.owner_user_id` on every request;
+/// it is not stored again (listing ownership never changes) and never taken from the client.
+/// Database rules that Prisma can't express live in the migration SQL:
+/// - a partial UNIQUE index: one active (PENDING, VIEWED, ACCEPTED) inquiry per person per listing;
+/// - CHECKs tying each status to its timestamps, and the message length;
+/// - a trigger rejecting an inquiry from the listing's own owner.
+model ListingInquiry {
+  id              String        @id @default(uuid()) @db.Uuid
+  listingId       String        @map("listing_id") @db.Uuid
+  listing         Listing       @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  requesterUserId String        @map("requester_user_id") @db.Uuid
+  requester       User          @relation(fields: [requesterUserId], references: [id], onDelete: Cascade)
+  status          InquiryStatus @default(PENDING)
+  /// Optional short introduction, checked against the content rules (no contact details).
+  message         String?       @db.VarChar(500)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// When the provider first opened it (or marked it viewed).
+  viewedAt        DateTime?     @map("viewed_at") @db.Timestamptz(3)
+  /// When the provider accepted or declined it.
+  respondedAt     DateTime?     @map("responded_at") @db.Timestamptz(3)
+  withdrawnAt     DateTime?     @map("withdrawn_at") @db.Timestamptz(3)
+  closedAt        DateTime?     @map("closed_at") @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  /// "Inquiries I sent", newest first; also the daily cap and the per-listing history.
+  @@index([requesterUserId, createdAt])
+  /// "Inquiries received" (through the owner's listings), newest first; cascades.
+  @@index([listingId, createdAt])
+  @@map("listing_inquiries")
 }

@@ -222,7 +222,7 @@ export function MyProfile({
       />
       <p className="mt-8 flex items-center gap-2 text-caption text-ink-muted">
         <Home aria-hidden="true" className="size-4" />
-        Messages and room inquiries elsewhere in the app still use sample data for now.
+        Messages elsewhere in the app still use sample data for now.
       </p>
     </PageContainer>
   );

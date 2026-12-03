@@ -34,8 +34,8 @@ export interface DiscoverRoomsProps {
 
 /**
  * Room discovery: active listings from other members, filtered and sorted by the server.
- * Rooms are bookmarked (saved) — never "liked": a saved room isn't a roommate match, and
- * asking about a room (an inquiry) arrives in a later phase.
+ * Rooms are bookmarked (saved) — never "liked": a saved room isn't a roommate match. Asking
+ * about a room (an inquiry, Phase 9) happens on the room's own page.
  */
 export function DiscoverRooms({ initial, filters, sort, invalidLink }: DiscoverRoomsProps) {
   const { navigate, pending } = useDiscoveryNavigation(LISTING_FILTERS, LISTING_SORTS[0].value);

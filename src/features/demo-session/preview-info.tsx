@@ -25,12 +25,13 @@ export function PreviewInfoModal({ open, onClose }: PreviewInfoModalProps) {
       <div className="space-y-5 text-body-sm text-ink-muted">
         <ul className="list-disc space-y-1.5 pl-5">
           <li>
-            Your account, profile, listings, the people and rooms in Discover, and your matches are
-            real. When two people are both interested, it&apos;s a match. Nobody is notified yet.
+            Your account, profile, listings, the people and rooms in Discover, your matches and your
+            room inquiries are real. When two people are both interested, it&apos;s a match. Nobody
+            is notified yet.
           </li>
           <li>
-            Messages, room inquiries and the room previews on Home are fictional sample data;
-            messages and settings there are not saved or sent to anyone.
+            Messages and the room previews on Home are fictional sample data; messages and settings
+            there are not saved or sent to anyone.
           </li>
           <li>
             Compatibility on your matches is calculated from what you each share. Numbers on sample
@@ -47,7 +48,7 @@ export function PreviewInfoModal({ open, onClose }: PreviewInfoModalProps) {
             {
               value: "returning",
               label: "A returning user",
-              description: "Sample messages, inquiries and room suggestions.",
+              description: "Sample messages and room suggestions.",
             },
             {
               value: "new",

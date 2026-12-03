@@ -1,5 +1,5 @@
-/* SYNTHETIC SAMPLE DATA — fictional matches, inquiries and conversations. See ./helpers.ts. */
-import type { Conversation, ListingInquiry, Match } from "@/types/domain";
+/* SYNTHETIC SAMPLE DATA — fictional matches and conversations (real inquiries: Phase 9). See ./helpers.ts. */
+import type { Conversation, Match } from "@/types/domain";
 
 /** Mutual roommate matches ("You both want to connect"). */
 export const demoMatches: Match[] = [
@@ -24,12 +24,6 @@ export const demoMatches: Match[] = [
     status: "chatting",
     conversationId: "cv-kabir",
   },
-];
-
-/** Room inquiries — a separate workflow from mutual matches (KB §11). */
-export const demoInquiries: ListingInquiry[] = [
-  { id: "iq-1", listingId: "ls-oldmill-3bhk", status: "responded", sentOn: "2026-11-27" },
-  { id: "iq-2", listingId: "ls-lakeview-studio", status: "sent", sentOn: "2026-11-30" },
 ];
 
 export const demoConversations: Conversation[] = [

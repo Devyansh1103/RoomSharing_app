@@ -220,9 +220,9 @@ export function HomeDashboard({ recentMatches }: { recentMatches: MatchListItem[
                       href: "/messages/cv-tara",
                     },
                     {
-                      title: "Check your listing",
-                      body: "3 inquiries on your active listing.",
-                      href: "/listings",
+                      title: "Check your room inquiries",
+                      body: "See who has asked about your listings.",
+                      href: "/inquiries/received",
                     },
                   ]
               ).map((item) => (

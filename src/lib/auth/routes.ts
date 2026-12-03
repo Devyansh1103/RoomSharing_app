@@ -7,6 +7,7 @@ export const PROTECTED_PREFIXES = [
   "/home",
   "/discover",
   "/matches",
+  "/inquiries",
   "/messages",
   "/listings",
   "/profile",

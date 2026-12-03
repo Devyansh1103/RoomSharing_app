@@ -190,15 +190,6 @@ export interface Match {
   conversationId: Id;
 }
 
-export type InquiryStatus = "sent" | "responded" | "listing_unavailable";
-
-export interface ListingInquiry {
-  id: Id;
-  listingId: Id;
-  status: InquiryStatus;
-  sentOn: IsoDate;
-}
-
 export interface ChatMessage {
   id: Id;
   /** "me" denotes the current (demo) user. */

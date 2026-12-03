@@ -115,6 +115,12 @@ export const limiters = {
   unmatchesPerUser: new FixedWindowLimiter({ limit: 30, windowMs: ONE_HOUR }),
   /** Save / unsave listing per user (Phase 7). */
   savedListingChangesPerUser: new FixedWindowLimiter({ limit: 300, windowMs: ONE_HOUR }),
+  /** Phase 9: sending listing inquiries (there is also a daily cap counted in the database). */
+  inquiryCreatesPerUser: new FixedWindowLimiter({ limit: 10, windowMs: ONE_HOUR }),
+  /** Phase 9: accept, decline, withdraw, close and mark viewed. */
+  inquiryActionsPerUser: new FixedWindowLimiter({ limit: 200, windowMs: ONE_HOUR }),
+  /** Phase 9: reading sent and received inquiries. */
+  inquiryReadsPerUser: new FixedWindowLimiter({ limit: 600, windowMs: ONE_HOUR }),
 };
 
 export function resetAllLimitersForTests() {

@@ -3,42 +3,26 @@
 import { HeartHandshake, MessageSquareText, UserRoundPlus, UserX } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { DemoNotice } from "@/components/feedback/preview-notices";
 import { EmptyState } from "@/components/feedback/states";
 import { PageContainer, PageHeader, ResponsiveGrid } from "@/components/layout/page";
 import { CompatibilityRing } from "@/components/product/compatibility";
-import { LocationDisplay } from "@/components/product/details";
-import { RoomIllustration } from "@/components/product/placeholders";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { Tabs } from "@/components/ui/tabs";
-import { demoInquiries, findDemoListing } from "@/data/demo";
 import { getJson } from "@/features/auth/api-client";
-import { useDemoSession } from "@/features/demo-session/demo-session";
 import { LoadMore } from "@/features/discovery/load-more";
-import { useListingPreviews } from "@/features/rooms/listing-previews";
-import { formatDate, formatMoney, rentBasisLabel } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { todayInMarket } from "@/lib/housing/values";
 import type { MatchListItem, MatchPage } from "@/lib/matching/types";
-import type { InquiryStatus } from "@/types/domain";
-
-const inquiryStatus: Record<
-  InquiryStatus,
-  { label: string; tone: "info" | "success" | "neutral" }
-> = {
-  sent: { label: "Awaiting reply", tone: "info" },
-  responded: { label: "Provider replied", tone: "success" },
-  listing_unavailable: { label: "No longer available", tone: "neutral" },
-};
 
 /** "12 Dec" in the market's time zone, from a UTC timestamp. */
 export const matchedOn = (iso: string) => formatDate(todayInMarket(new Date(iso)));
 
 /**
  * Matches (Phase 8). Roommate matches are real: people who liked each other, loaded from the
- * server (first page on the server, more on demand). Room inquiries are still a sample until
- * the inquiry phase.
+ * server (first page on the server, more on demand). Room inquiries live on their own pages
+ * (Phase 9); the tab links there.
  */
 export function MatchesView({ initial }: { initial: MatchPage }) {
   const [matches, setMatches] = useState(initial.matches);
@@ -110,7 +94,7 @@ export function MatchesView({ initial }: { initial: MatchPage }) {
           {
             id: "inquiries",
             label: "Room inquiries",
-            content: <InquiriesSample />,
+            content: <InquiriesPointer />,
           },
         ]}
       />
@@ -185,65 +169,28 @@ function MatchCard({ match }: { match: MatchListItem }) {
   );
 }
 
-/** Phase 1 sample, unchanged in substance: inquiries arrive in a later phase. */
-function InquiriesSample() {
-  const { persona } = useDemoSession();
-  const listingPreviews = useListingPreviews();
-  const inquiries = persona === "new" ? [] : demoInquiries;
+/**
+ * Room inquiries have their own pages since Phase 9 (/inquiries). The tab stays (D15) and
+ * points there, so the two flows are never mixed in one list.
+ */
+function InquiriesPointer() {
   return (
-    <div className="space-y-4">
-      <DemoNotice>
-        Room inquiries aren&apos;t live yet. Everything in this tab is sample data.
-      </DemoNotice>
+    <div className="flex flex-col gap-4">
       <p className="text-body-sm text-ink-muted">
-        Inquiries you&apos;ve sent about rooms. They go to the listing provider and are separate
-        from roommate matches.
+        Room inquiries go to a listing&apos;s provider. They&apos;re separate from roommate matches,
+        so they have their own pages.
       </p>
-      {inquiries.length === 0 ? (
-        <EmptyState
-          icon={<MessageSquareText />}
-          title="No room inquiries yet"
-          description="Use “Ask about this room” on a listing to contact its provider."
-          action={<ButtonLink href="/discover/rooms">Discover rooms</ButtonLink>}
-        />
-      ) : (
-        <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
-          {inquiries.map((inquiry) => {
-            const listing = findDemoListing(inquiry.listingId);
-            if (!listing) return null;
-            const status = inquiryStatus[inquiry.status];
-            return (
-              <li key={inquiry.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
-                <RoomIllustration
-                  variant={listing.illustration}
-                  className="h-20 w-full shrink-0 rounded-lg sm:w-28"
-                />
-                <div className="min-w-0 flex-1">
-                  <h3 className="text-body-sm font-semibold text-ink">{listing.title}</h3>
-                  <LocationDisplay localities={[listing.locality]} className="mt-0.5" />
-                  <p className="mt-0.5 text-caption text-ink-muted">
-                    {formatMoney(listing.rent)} {rentBasisLabel[listing.rentBasis]} · Sent{" "}
-                    {formatDate(inquiry.sentOn)}
-                  </p>
-                </div>
-                <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-end">
-                  <Badge tone={status.tone} size="md">
-                    {status.label}
-                  </Badge>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={listingPreviews.cardProps(listing).onViewDetails}
-                  >
-                    View listing<span className="sr-only">: {listing.title}</span>
-                  </Button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {listingPreviews.modals}
+      <div className="flex flex-wrap gap-3">
+        <ButtonLink
+          href="/inquiries/sent"
+          leadingIcon={<MessageSquareText aria-hidden="true" className="size-4" />}
+        >
+          Inquiries you sent
+        </ButtonLink>
+        <ButtonLink href="/inquiries/received" variant="secondary">
+          Inquiries about your listings
+        </ButtonLink>
+      </div>
     </div>
   );
 }

@@ -173,20 +173,34 @@ const DISCRIMINATION = new RegExp(
   "i",
 );
 
-/** A reason the text can't be published, or null. Used for the title and description. */
-export function contentProblem(text: string): string | null {
+/** Which content rule the text breaks, if any. Shared by listings and inquiries (Phase 9). */
+export type ContentIssue = "contact" | "discrimination" | "profanity" | "shouting";
+
+export function contentIssue(text: string): ContentIssue | null {
   if (PHONE.test(text) || EMAIL.test(text) || LINK.test(text) || MESSENGER.test(text)) {
-    return "Keep phone numbers, emails and links out of the listing. People contact you through the app.";
+    return "contact";
   }
-  if (DISCRIMINATION.test(text)) {
-    return "Listings can't include preferences about religion, caste or community.";
-  }
-  if (PROFANITY.test(text)) return "Please remove offensive language.";
+  if (DISCRIMINATION.test(text)) return "discrimination";
+  if (PROFANITY.test(text)) return "profanity";
   const letters = text.replace(/[^A-Za-z]/g, "");
   if (letters.length >= 12 && letters.replace(/[^A-Z]/g, "").length / letters.length > 0.7) {
-    return "Please don't write in capital letters.";
+    return "shouting";
   }
   return null;
+}
+
+const LISTING_CONTENT_MESSAGES: Record<ContentIssue, string> = {
+  contact:
+    "Keep phone numbers, emails and links out of the listing. People contact you through the app.",
+  discrimination: "Listings can't include preferences about religion, caste or community.",
+  profanity: "Please remove offensive language.",
+  shouting: "Please don't write in capital letters.",
+};
+
+/** A reason the text can't be published, or null. Used for the title and description. */
+export function contentProblem(text: string): string | null {
+  const issue = contentIssue(text);
+  return issue ? LISTING_CONTENT_MESSAGES[issue] : null;
 }
 
 /* ───────────────────────────── Consistency ───────────────────────────── */

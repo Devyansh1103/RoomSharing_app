@@ -6,16 +6,24 @@ import { useCallback, useState } from "react";
 import { PageContainer } from "@/components/layout/page";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { AskAboutRoom } from "@/features/inquiries/ask-about-room";
 import { PublicListingView } from "@/features/listings/public-listing-view";
 import { cn } from "@/lib/cn";
 import type { ListingDetailResponse } from "@/lib/discovery/types";
+import type { ListingInquiryState } from "@/lib/inquiries/types";
 import { useSaveListing } from "./use-save-listing";
 
 /**
- * A listing as members see it (the Phase 6 public view, D60), with Save. Asking the provider
- * about the room is the inquiry flow (Phase 9) and isn't offered yet.
+ * A listing as members see it (the Phase 6 public view, D60), with Save and — for anyone but
+ * its owner — "Ask about this room" (the Phase 9 inquiry). `inquiry` is null for the owner.
  */
-export function RoomDetail({ detail }: { detail: ListingDetailResponse }) {
+export function RoomDetail({
+  detail,
+  inquiry,
+}: {
+  detail: ListingDetailResponse;
+  inquiry: ListingInquiryState | null;
+}) {
   const { listing, own } = detail;
   const [saved, setSaved] = useState(listing.saved);
   const onChange = useCallback((_id: string, next: boolean) => setSaved(next), []);
@@ -60,6 +68,9 @@ export function RoomDetail({ detail }: { detail: ListingDetailResponse }) {
               Saving keeps it under Saved rooms. It doesn&apos;t contact the provider.
             </p>
           </div>
+        )}
+        {!own && inquiry && (
+          <AskAboutRoom listingId={listing.id} listingTitle={listing.title} state={inquiry} />
         )}
         <PublicListingView listing={listing} headingLevel="h1" />
       </div>
