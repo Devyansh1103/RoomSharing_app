@@ -469,17 +469,16 @@ export function buildPublicListing(input: PublicListingInput, today = todayInMar
     value: labelOf(r.options, d.rules[r.key]),
   }));
 
+  const availableLabel =
+    d.availability === "IMMEDIATE"
+      ? "Now"
+      : d.availableFrom
+        ? d.availableFrom <= today
+          ? "Now"
+          : `From ${formatIsoDate(d.availableFrom)}`
+        : null;
   const availability: PublicFact[] = [
-    ...fact(
-      "Available",
-      d.availability === "IMMEDIATE"
-        ? "Now"
-        : d.availableFrom
-          ? d.availableFrom <= today
-            ? "Now"
-            : `From ${formatIsoDate(d.availableFrom)}`
-          : null,
-    ),
+    ...fact("Available", availableLabel),
     ...fact(
       "Minimum stay",
       d.minimumStayMonths === null
@@ -530,6 +529,12 @@ export function buildPublicListing(input: PublicListingInput, today = todayInMar
       roleLabel: providerRoleTag(d.providerRole),
     },
     availabilityConfirmedOn: input.availabilityConfirmedOn,
+    card: {
+      depositMinor: d.depositMinor,
+      furnishingLabel: d.furnishing ? labelOf(FURNISHING, d.furnishing) : null,
+      availableLabel,
+      bedrooms: d.bedrooms,
+    },
   };
   return listing;
 }

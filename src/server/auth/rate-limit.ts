@@ -105,6 +105,12 @@ export const limiters = {
   listingPhotoUploadsPerUser: new FixedWindowLimiter({ limit: 60, windowMs: ONE_HOUR }),
   /** Submissions for review per user (Phase 6): protects the future moderation queue. */
   listingSubmissionsPerUser: new FixedWindowLimiter({ limit: 10, windowMs: ONE_HOUR }),
+  /** Discovery feed and detail reads per user (Phase 7): slows bulk scraping of profiles. */
+  discoveryReadsPerUser: new FixedWindowLimiter({ limit: 600, windowMs: ONE_HOUR }),
+  /** Like / pass / undo / reset per user (Phase 7): stops scripted mass-liking. */
+  roommateActionsPerUser: new FixedWindowLimiter({ limit: 300, windowMs: ONE_HOUR }),
+  /** Save / unsave listing per user (Phase 7). */
+  savedListingChangesPerUser: new FixedWindowLimiter({ limit: 300, windowMs: ONE_HOUR }),
 };
 
 export function resetAllLimitersForTests() {

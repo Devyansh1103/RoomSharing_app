@@ -94,14 +94,16 @@ export function MoveInDisplay({ date, className }: { date: string; className?: s
   );
 }
 
-/** Listing rent with the basis spelled out (KB §8). */
+/** Listing rent with the basis spelled out (KB §8). Pass `basis` (sample data) or a label. */
 export function RentDisplay({
   rent,
   basis,
+  basisLabel,
   size = "md",
 }: {
-  rent: Money;
-  basis: RentBasis;
+  rent: Money | { amountMinor: number; currency: string };
+  basis?: RentBasis;
+  basisLabel?: string;
   size?: "md" | "lg";
 }) {
   return (
@@ -109,7 +111,9 @@ export function RentDisplay({
       <span className={cn("font-bold text-ink", size === "lg" ? "text-title" : "text-heading")}>
         {formatMoney(rent)}
       </span>
-      <span className="text-caption text-ink-muted">{rentBasisLabel[basis]}</span>
+      <span className="text-caption text-ink-muted">
+        {basisLabel ?? (basis ? rentBasisLabel[basis] : null)}
+      </span>
     </p>
   );
 }

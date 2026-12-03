@@ -115,7 +115,7 @@ export function SideNavigation() {
       <div className="border-t border-line p-2 lg:p-3">
         <SideAccount />
         <Tooltip
-          content="Other people and rooms are sample data"
+          content="Matches and messages are sample data"
           side="right"
           className="w-full lg:hidden"
         >
@@ -137,7 +137,7 @@ export function SideNavigation() {
           <span>
             <span className="block text-label font-semibold text-warning-700">Design preview</span>
             <span className="block text-caption text-warning-700">
-              Other people and rooms are samples. Learn more
+              Matches and messages are samples. Learn more
             </span>
           </span>
         </button>

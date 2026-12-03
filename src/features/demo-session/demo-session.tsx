@@ -6,22 +6,19 @@ import type { ChatMessage, Id } from "@/types/domain";
 /*
  * In-memory UI state for the Phase 1 preview.
  *
- * This is NOT a data layer and must not be extended into one. It only lets the interface
- * respond to clicks (interested / not for me, save, inquiry preview, typed messages) so the
- * design can be evaluated. Everything resets on reload and nothing leaves the browser.
- * In Phase 2+ these interactions call the real API (TRD §7) and this provider is removed.
+ * This is NOT a data layer and must not be extended into one. It only lets the remaining
+ * sample-data previews (home suggestions, matches, messages) respond to clicks so the design
+ * can be evaluated. Everything resets on reload and nothing leaves the browser.
+ * Phase 7 removed like/pass from here: discovery decisions and saved rooms on the discovery
+ * pages use the real API. What's left goes as the later phases replace those previews.
  */
 
-export type RoommateDecision = "interested" | "passed";
 /** Lets reviewers see first-run empty states without editing sample data. */
 export type PreviewPersona = "returning" | "new";
 
 interface DemoSessionValue {
   persona: PreviewPersona;
   setPersona: (persona: PreviewPersona) => void;
-  decisions: Record<Id, RoommateDecision>;
-  decide: (profileId: Id, decision: RoommateDecision) => void;
-  undoDecision: (profileId: Id) => void;
   savedListingIds: ReadonlySet<Id>;
   toggleSavedListing: (listingId: Id) => boolean;
   previewedInquiryIds: ReadonlySet<Id>;
@@ -34,22 +31,9 @@ const DemoSessionContext = createContext<DemoSessionValue | null>(null);
 
 export function DemoSessionProvider({ children }: { children: ReactNode }) {
   const [persona, setPersona] = useState<PreviewPersona>("returning");
-  const [decisions, setDecisions] = useState<Record<Id, RoommateDecision>>({});
   const [savedListingIds, setSaved] = useState<ReadonlySet<Id>>(() => new Set(["ls-oldmill-3bhk"]));
   const [previewedInquiryIds, setPreviewedInquiries] = useState<ReadonlySet<Id>>(() => new Set());
   const [draftMessages, setDraftMessages] = useState<Record<Id, ChatMessage[]>>({});
-
-  const decide = useCallback((profileId: Id, decision: RoommateDecision) => {
-    setDecisions((current) => ({ ...current, [profileId]: decision }));
-  }, []);
-
-  const undoDecision = useCallback((profileId: Id) => {
-    setDecisions((current) => {
-      const next = { ...current };
-      delete next[profileId];
-      return next;
-    });
-  }, []);
 
   const toggleSavedListing = useCallback(
     (listingId: Id) => {
@@ -86,9 +70,6 @@ export function DemoSessionProvider({ children }: { children: ReactNode }) {
     () => ({
       persona,
       setPersona,
-      decisions,
-      decide,
-      undoDecision,
       savedListingIds,
       toggleSavedListing,
       previewedInquiryIds,
@@ -98,9 +79,6 @@ export function DemoSessionProvider({ children }: { children: ReactNode }) {
     }),
     [
       persona,
-      decisions,
-      decide,
-      undoDecision,
       savedListingIds,
       toggleSavedListing,
       previewedInquiryIds,

@@ -18,16 +18,19 @@ export function PreviewInfoModal({ open, onClose }: PreviewInfoModalProps) {
       open={open}
       onClose={onClose}
       title="About this preview"
-      description="Early access: your account is real; the people and rooms are samples."
+      description="Early access: discovery is real; matches and messages are still samples."
       size="sm"
       footer={<Button onClick={onClose}>Done</Button>}
     >
       <div className="space-y-5 text-body-sm text-ink-muted">
         <ul className="list-disc space-y-1.5 pl-5">
-          <li>Other people, rooms, matches and messages you see are fictional sample data.</li>
           <li>
-            Your account is real, but likes, saves, messages and settings in the app are not saved
-            or sent to anyone yet.
+            Your account, profile, listings and the people and rooms in Discover are real. Your
+            likes, passes and saved rooms are stored, but nobody is notified yet.
+          </li>
+          <li>
+            Matches, messages and the room previews on Home are fictional sample data; messages and
+            settings there are not saved or sent to anyone.
           </li>
           <li>Compatibility numbers are hand-written examples, not calculated results.</li>
           <li>Buttons marked as unavailable explain which feature arrives later.</li>

@@ -16,7 +16,7 @@ import { formatDayAndTime, pluralize } from "@/lib/format";
 import { LISTING_LIMITS, STATUS_META, type ListingStatus } from "@/lib/listings/catalog";
 import type { ListingSummary } from "@/lib/listings/types";
 import { formatAmount, rentBasisTag, typeLabel } from "@/lib/listings/values";
-import { ListingImage } from "./listing-image";
+import { ListingImage } from "@/components/product/listing-image";
 import {
   commandIcon,
   commandLabel,

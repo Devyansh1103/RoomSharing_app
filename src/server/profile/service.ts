@@ -26,7 +26,7 @@ import { log } from "@/server/logger";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Columns read for any profile response. Deliberately excludes the user relation. */
-const profileSelect = {
+export const profileSelect = {
   id: true,
   displayName: true,
   occupationCategory: true,
@@ -49,7 +49,7 @@ const profileSelect = {
   housing: { include: housingInclude },
 } satisfies Prisma.ProfileSelect;
 
-type ProfileRow = Prisma.ProfileGetPayload<{ select: typeof profileSelect }>;
+export type ProfileRow = Prisma.ProfileGetPayload<{ select: typeof profileSelect }>;
 
 export function photoUrl(photoId: string): string {
   return `/api/profile-photos/${photoId}`;
@@ -131,7 +131,7 @@ function toOwnerProfile(row: ProfileRow): OwnerProfile {
   };
 }
 
-function toViewSource(row: ProfileRow): PublicViewSource {
+export function toViewSource(row: ProfileRow): PublicViewSource {
   const photo = mainPhoto(row);
   return {
     id: row.id,

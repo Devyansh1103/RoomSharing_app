@@ -175,4 +175,15 @@ export interface PublicListing {
   };
   /** YYYY-MM-DD the owner last confirmed availability (KB §8). */
   availabilityConfirmedOn: string | null;
+  /**
+   * Structured facts for discovery cards (Phase 7). The same public facts as above, not
+   * extra data: deposit (0 = none), furnishing, when it's available, bedrooms.
+   */
+  card: {
+    depositMinor: number | null;
+    furnishingLabel: string | null;
+    /** "Now" or "From 5 Jan 2027". */
+    availableLabel: string | null;
+    bedrooms: number | null;
+  };
 }

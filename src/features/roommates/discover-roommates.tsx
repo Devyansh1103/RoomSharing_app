@@ -1,221 +1,377 @@
 "use client";
 
-import { Heart, Search, SlidersHorizontal, Undo2, UsersRound, X } from "lucide-react";
-import { useMemo, useState } from "react";
-import { DemoNotice } from "@/components/feedback/preview-notices";
-import { EmptyState } from "@/components/feedback/states";
+import {
+  EyeOff,
+  Heart,
+  RotateCcw,
+  Search,
+  Undo2,
+  UserRoundPlus,
+  UsersRound,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import { useCallback, useState } from "react";
+import { EmptyState, ErrorState } from "@/components/feedback/states";
 import { PageContainer, PageHeader, ResponsiveGrid } from "@/components/layout/page";
 import { RoommateProfileCard } from "@/components/product/roommate-card";
 import { Avatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Field } from "@/components/ui/field";
-import { Checkbox, Input, RadioGroup, Select } from "@/components/ui/form-controls";
-import { IconButton } from "@/components/ui/icon-button";
-import { Modal } from "@/components/ui/modal";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useToast } from "@/components/ui/toast";
-import { demoRoommates } from "@/data/demo";
-import { useDemoSession, type RoommateDecision } from "@/features/demo-session/demo-session";
-import { occupationCategoryLabel } from "@/lib/labels";
-import type { OccupationCategory, RoommateProfile } from "@/types/domain";
-import { useProfilePreview } from "./profile-preview";
+import { deleteJson, getJson } from "@/features/auth/api-client";
+import {
+  ActiveFilters,
+  activeFilterCount,
+  FilterButton,
+  FilterModal,
+  SortSelect,
+  useDiscoveryNavigation,
+} from "@/features/discovery/filters";
+import { LoadMore } from "@/features/discovery/load-more";
+import { toCardData } from "@/features/profile/components/public-profile-preview";
+import { cn } from "@/lib/cn";
+import {
+  ROOMMATE_FILTERS,
+  ROOMMATE_SORTS,
+  type FilterOption,
+  type RoommateSort,
+} from "@/lib/discovery/catalog";
+import { toSearchParams, type FilterValues } from "@/lib/discovery/query";
+import type { RoommateActionValue, RoommatePage } from "@/lib/discovery/types";
+import type { ProfileVisibilityValue } from "@/lib/profile/catalog";
+import type { PublicProfile } from "@/lib/profile/types";
+import { PersonModal } from "./person-modal";
 import { SwipeDeck } from "./swipe-deck";
+import { firstName, useRoommateActions } from "./use-roommate-actions";
 
-interface Filters {
-  locality: string;
-  maxBudget: string;
-  occupation: "any" | OccupationCategory;
-  nonSmokingOnly: boolean;
+export interface DiscoverRoommatesProps {
+  /** First page, loaded on the server with the same filters; null if the link was invalid. */
+  initial: RoommatePage | null;
+  filters: FilterValues;
+  sort: RoommateSort;
+  interestOptions: FilterOption[];
+  viewerVisibility: ProfileVisibilityValue;
+  invalidLink?: boolean;
 }
 
-const defaultFilters: Filters = {
-  locality: "any",
-  maxBudget: "any",
-  occupation: "any",
-  nonSmokingOnly: false,
-};
+/** Load the next page when this few undecided people are left in the deck. */
+const PREFETCH_AT = 3;
 
-const allLocalities = Array.from(
-  new Set(demoRoommates.flatMap((person) => person.preferredLocalities.map((l) => l.name))),
-).sort();
-
-/* Simple client-side filtering of SAMPLE data so the controls can be evaluated.
-   It is not the discovery engine (KB §9) and does not rank anyone. */
-function applyFilters(
-  people: RoommateProfile[],
-  filters: Filters,
-  query: string,
-): RoommateProfile[] {
-  const q = query.trim().toLowerCase();
-  return people.filter((person) => {
-    if (
-      filters.locality !== "any" &&
-      !person.preferredLocalities.some((l) => l.name === filters.locality)
-    ) {
-      return false;
-    }
-    if (
-      filters.maxBudget !== "any" &&
-      person.budget.min.amountMinor > Number(filters.maxBudget) * 100
-    ) {
-      return false;
-    }
-    if (filters.occupation !== "any" && person.occupation.category !== filters.occupation)
-      return false;
-    if (filters.nonSmokingOnly && person.lifestyle.smoking !== "no") return false;
-    if (q) {
-      const haystack = [
-        person.displayName,
-        person.occupation.title,
-        ...person.interests,
-        ...person.preferredLocalities.map((l) => l.name),
-      ]
-        .join(" ")
-        .toLowerCase();
-      if (!haystack.includes(q)) return false;
-    }
-    return true;
-  });
-}
-
-function countActive(filters: Filters): number {
-  return (
-    Number(filters.locality !== "any") +
-    Number(filters.maxBudget !== "any") +
-    Number(filters.occupation !== "any") +
-    Number(filters.nonSmokingOnly)
-  );
-}
-
-export function DiscoverRoommates() {
-  const { decisions, decide, undoDecision } = useDemoSession();
+/**
+ * Roommate discovery: one person at a time (swipe or buttons) or a grid. Each choice is saved
+ * on the server before the card moves on. A like records interest only — matching (both
+ * people interested) arrives in Phase 8, so nobody is notified and nothing else is created.
+ */
+export function DiscoverRoommates({
+  initial,
+  filters,
+  sort,
+  interestOptions,
+  viewerVisibility,
+  invalidLink,
+}: DiscoverRoommatesProps) {
   const toast = useToast();
+  const { navigate, pending } = useDiscoveryNavigation(ROOMMATE_FILTERS, ROOMMATE_SORTS[0].value);
+  const actions = useRoommateActions();
   const [view, setView] = useState<"deck" | "grid">("deck");
-  const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState<Filters>(defaultFilters);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [people, setPeople] = useState<PublicProfile[]>(initial?.people ?? []);
+  const [cursor, setCursor] = useState(initial?.nextCursor ?? null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  /** Choices made on this page, newest first (all saved on the server). */
+  const [choices, setChoices] = useState<{ id: string; action: RoommateActionValue }[]>([]);
+  const [previewing, setPreviewing] = useState<PublicProfile | null>(null);
+  const [resetting, setResetting] = useState(false);
 
-  const record = (profile: RoommateProfile, decision: RoommateDecision) => {
-    decide(profile.id, decision);
+  const decisionOf = (id: string) => choices.find((c) => c.id === id)?.action;
+  const queue = people.filter((p) => !decisionOf(p.id));
+  const current = queue[0];
+  const dynamicOptions = { interests: interestOptions };
+  const filterCount = activeFilterCount(filters);
+  const apply = (values: FilterValues) => navigate(values, sort);
+
+  const loadMore = useCallback(async () => {
+    if (!cursor || loadingMore) return;
+    setLoadingMore(true);
+    setLoadError(null);
+    const query = toSearchParams(ROOMMATE_FILTERS, filters, { sort, cursor });
+    const result = await getJson<RoommatePage>(`/api/discovery/roommates?${query}`);
+    setLoadingMore(false);
+    if (!result.ok) {
+      setLoadError(result.message);
+      return;
+    }
+    setPeople((current) => {
+      const seen = new Set(current.map((p) => p.id));
+      return [...current, ...result.data.people.filter((p) => !seen.has(p.id))];
+    });
+    setCursor(result.data.nextCursor);
+  }, [cursor, loadingMore, filters, sort]);
+
+  /** Keeps the deck topped up so the next person is ready (called as cards are used up). */
+  const topUp = (remaining: number) => {
+    if (remaining <= PREFETCH_AT && cursor && !loadingMore) void loadMore();
+  };
+
+  const removePerson = (id: string) => setPeople((current) => current.filter((p) => p.id !== id));
+
+  const decide = async (person: PublicProfile, action: RoommateActionValue) => {
+    const outcome = await actions.decide(person.id, action);
+    if (!outcome) return; // already being saved
+    const name = firstName(person.displayName);
+    const wasQueued = queue.some((p) => p.id === person.id);
+    if (!outcome.ok) {
+      if (outcome.gone) {
+        removePerson(person.id);
+        if (wasQueued) topUp(queue.length - 1);
+        toast({ title: `${name} isn't available any more`, description: "We've moved on." });
+      } else {
+        toast({ title: "Your choice wasn't saved", description: outcome.message });
+      }
+      return;
+    }
+    setChoices((current) => [
+      { id: person.id, action },
+      ...current.filter((c) => c.id !== person.id),
+    ]);
+    setPreviewing(null);
+    if (wasQueued) topUp(queue.length - 1);
     toast(
-      decision === "interested"
+      action === "LIKE"
         ? {
             tone: "success",
-            title: `You're interested in ${profile.displayName.split(" ")[0]}`,
-            description: "If they're interested too, you'll match. Preview only — not saved.",
+            title: `Interest in ${name} saved`,
+            description: "They aren't notified. Matching opens in a later update.",
           }
-        : { title: "Marked as not for me", description: "Preview only — not saved." },
+        : { title: `Passed on ${name}`, description: "You can undo this below." },
     );
   };
 
-  const preview = useProfilePreview({
-    onInterested: (profile) => record(profile, "interested"),
-    onPass: (profile) => record(profile, "passed"),
-  });
+  const undo = async (person: PublicProfile) => {
+    const outcome = await actions.undo(person.id);
+    if (!outcome) return;
+    if (!outcome.ok) {
+      toast({ title: "Couldn't undo that", description: outcome.message });
+      return;
+    }
+    setChoices((current) => current.filter((c) => c.id !== person.id));
+    toast({ title: `${firstName(person.displayName)} is back in your list` });
+  };
 
-  const visible = useMemo(() => applyFilters(demoRoommates, filters, query), [filters, query]);
-  const queue = visible.filter((person) => !decisions[person.id]);
-  const decided = demoRoommates.filter((person) => decisions[person.id]);
-  const activeCount = countActive(filters);
+  const showPassedAgain = async () => {
+    setResetting(true);
+    const result = await deleteJson<{ cleared: number }>("/api/discovery/roommates/passes");
+    if (!result.ok) {
+      setResetting(false);
+      toast({ title: "Couldn't bring them back", description: result.message });
+      return;
+    }
+    // Start the list again from the first page (passes are gone; likes stay hidden).
+    const query = toSearchParams(ROOMMATE_FILTERS, filters, { sort });
+    const page = await getJson<RoommatePage>(`/api/discovery/roommates?${query}`);
+    setResetting(false);
+    if (page.ok) {
+      setPeople(page.data.people);
+      setCursor(page.data.nextCursor);
+      setChoices((current) => current.filter((c) => c.action === "LIKE"));
+      setLoadError(null);
+    } else {
+      setLoadError(page.message);
+    }
+    toast({
+      title:
+        result.data.cleared > 0
+          ? `${result.data.cleared} ${result.data.cleared === 1 ? "person" : "people"} back in your list`
+          : "You haven't passed on anyone",
+    });
+  };
 
-  const noResults = (
-    <EmptyState
-      icon={<Search />}
-      title="No one matches these filters"
-      description="Try a wider budget or another area. Filters apply to sample profiles only."
-      action={
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setFilters(defaultFilters);
-            setQuery("");
-          }}
-        >
-          Clear filters
-        </Button>
-      }
-    />
+  if (invalidLink) {
+    return (
+      <PageContainer>
+        <PageHeader title="Discover roommates" />
+        <ErrorState
+          className="mt-6"
+          title="Some filters in this link aren't valid"
+          description="Clear the filters to see everyone."
+          action={<Button onClick={() => apply({})}>Clear filters</Button>}
+        />
+      </PageContainer>
+    );
+  }
+
+  const passedAgainButton = (
+    <Button
+      variant="secondary"
+      disabled={resetting}
+      leadingIcon={<RotateCcw aria-hidden="true" className="size-4" />}
+      onClick={showPassedAgain}
+    >
+      Show people I passed
+    </Button>
   );
+
+  const clearFiltersButton = filterCount > 0 && (
+    <Button variant="secondary" onClick={() => apply({})}>
+      Clear filters
+    </Button>
+  );
+  // Seen people this visit → "seen everyone"; otherwise say whether filters are the reason.
+  // People already decided on are never shown again, with or without filters.
+  const nobody =
+    people.length > 0 ? (
+      <EmptyState
+        icon={<UsersRound />}
+        size="page"
+        headingLevel="h2"
+        title="You've seen everyone for now"
+        description="New people appear as they join and share their housing plans. If you passed on someone by mistake, you can see them again."
+        action={
+          <>
+            <Button onClick={() => setView("grid")}>Review your choices</Button>
+            {passedAgainButton}
+            {clearFiltersButton}
+          </>
+        }
+      />
+    ) : filterCount > 0 ? (
+      <EmptyState
+        icon={<Search />}
+        size="page"
+        headingLevel="h2"
+        title="No one new matches these filters"
+        description="Filters only match details people chose to show, and people you've already decided on aren't shown again. Try fewer filters or a wider budget."
+        action={
+          <>
+            {clearFiltersButton}
+            {passedAgainButton}
+          </>
+        }
+      />
+    ) : (
+      <EmptyState
+        icon={<UsersRound />}
+        size="page"
+        headingLevel="h2"
+        title="No one new to discover"
+        description="New people appear as they join and share their housing plans. If you passed on someone by mistake, you can see them again."
+        action={passedAgainButton}
+      />
+    );
+
+  const decided = choices
+    .map((c) => ({ ...c, person: people.find((p) => p.id === c.id) }))
+    .filter((c): c is typeof c & { person: PublicProfile } => c.person !== undefined);
 
   return (
     <PageContainer>
       <PageHeader
         title="Discover roommates"
-        description="People looking to share a home. See what lines up, then decide: interested, or not for you."
-        actions={
-          <Button
-            variant="secondary"
-            leadingIcon={<SlidersHorizontal aria-hidden="true" className="size-4" />}
-            onClick={() => setFiltersOpen(true)}
-          >
-            Filters{activeCount > 0 && ` (${activeCount})`}
-          </Button>
-        }
+        description="People looking to share a home. Look at what lines up, then decide: interested, or not for you."
       />
-      <DemoNotice className="mt-4" />
 
-      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="w-full sm:max-w-sm">
-          <label htmlFor="roommate-search" className="sr-only">
-            Search people by area, interest or occupation
-          </label>
-          <Input
-            id="roommate-search"
-            type="search"
-            placeholder="Search by area, interest or occupation"
-            leadingIcon={<Search />}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </div>
+      {viewerVisibility === "HIDDEN" && (
+        <Card tone="sage" className="mt-4 flex items-start gap-3 p-4">
+          <EyeOff aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-sage-700" />
+          <p className="text-body-sm text-ink">
+            Your profile is hidden, so people you&apos;re interested in can&apos;t see you.{" "}
+            <Link href="/profile/edit" className="font-semibold text-primary-700 underline">
+              Change visibility
+            </Link>
+          </p>
+        </Card>
+      )}
+
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <FilterButton count={filterCount} onClick={() => setFiltersOpen(true)} />
         <SegmentedControl
           label="Discovery view"
           value={view}
           onChange={setView}
           options={[
             { value: "deck", label: "One at a time" },
-            { value: "grid", label: "Browse all", count: visible.length },
+            { value: "grid", label: "Browse all" },
           ]}
         />
+        <div className="w-full sm:ml-auto sm:w-auto">
+          <SortSelect
+            id="people-sort"
+            value={sort}
+            options={ROOMMATE_SORTS}
+            onChange={(next) => navigate(filters, next)}
+          />
+        </div>
       </div>
+      <div className="mt-3">
+        <ActiveFilters
+          defs={ROOMMATE_FILTERS}
+          values={filters}
+          dynamicOptions={dynamicOptions}
+          onChange={apply}
+        />
+      </div>
+      <p className="sr-only" role="status" aria-live="polite">
+        {pending ? "Updating results…" : ""}
+      </p>
 
-      <div className="mt-6">
-        {visible.length === 0 ? (
-          noResults
-        ) : view === "deck" ? (
+      <div
+        className={cn("mt-6 transition-opacity", pending && "pointer-events-none opacity-60")}
+        aria-busy={pending}
+      >
+        {view === "deck" ? (
           <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,28rem)_minmax(0,1fr)] lg:gap-10">
-            <SwipeDeck
-              queue={queue}
-              total={visible.length}
-              onDecide={record}
-              onViewProfile={preview.open}
-              onStartOver={() => visible.forEach((person) => undoDecision(person.id))}
-              onBrowseAll={() => setView("grid")}
-            />
+            <div>
+              {!current && loadingMore ? (
+                <p className="py-16 text-center text-body-sm text-ink-muted" role="status">
+                  Finding more people…
+                </p>
+              ) : !current && loadError ? (
+                <ErrorState
+                  title="We couldn't load more people"
+                  description={loadError}
+                  action={<Button onClick={() => void loadMore()}>Try again</Button>}
+                />
+              ) : !current && cursor ? (
+                <div className="py-16 text-center">
+                  <Button onClick={() => void loadMore()}>Load more people</Button>
+                </div>
+              ) : (
+                <SwipeDeck
+                  current={current ? toCardData(current) : undefined}
+                  hasNext={queue.length > 1}
+                  busy={current ? actions.busy.has(current.id) : false}
+                  onDecide={(action) => current && void decide(current, action)}
+                  onViewProfile={() => current && setPreviewing(current)}
+                  empty={nobody}
+                />
+              )}
+            </div>
             <aside aria-labelledby="session-choices" className="space-y-4">
               <Card className="p-5">
                 <h2 id="session-choices" className="text-subheading font-semibold text-ink">
-                  Your choices this session
+                  Your choices
                 </h2>
                 <p className="mt-0.5 text-caption text-ink-muted">
-                  Cleared when you reload — nothing is saved.
+                  Saved to your account. Undo puts someone back in your list.
                 </p>
                 {decided.length === 0 ? (
                   <p className="mt-4 text-body-sm text-ink-muted">
-                    People you mark as interested or not for you will appear here, so you can undo.
+                    People you mark as interested or not for you will appear here.
                   </p>
                 ) : (
                   <ul className="mt-4 divide-y divide-line">
-                    {decided.map((person) => (
+                    {decided.map(({ person, action }) => (
                       <li key={person.id} className="flex items-center gap-3 py-2.5">
-                        <Avatar name={person.displayName} tone={person.portraitTone} size="sm" />
+                        <Avatar name={person.displayName} size="sm" />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-body-sm font-medium text-ink">
                             {person.displayName}
                           </p>
                           <p className="flex items-center gap-1 text-caption text-ink-muted">
-                            {decisions[person.id] === "interested" ? (
+                            {action === "LIKE" ? (
                               <>
                                 <Heart aria-hidden="true" className="size-3.5 text-coral-600" />{" "}
                                 Interested
@@ -227,151 +383,112 @@ export function DiscoverRoommates() {
                             )}
                           </p>
                         </div>
-                        <IconButton
-                          label={`Undo choice for ${person.displayName}`}
-                          icon={<Undo2 />}
+                        <Button
+                          variant="ghost"
                           size="sm"
-                          onClick={() => undoDecision(person.id)}
-                        />
+                          disabled={actions.busy.has(person.id)}
+                          leadingIcon={<Undo2 aria-hidden="true" className="size-4" />}
+                          onClick={() => void undo(person)}
+                          aria-label={`Undo choice for ${person.displayName}`}
+                        >
+                          Undo
+                        </Button>
                       </li>
                     ))}
                   </ul>
                 )}
               </Card>
               <Card tone="sage" className="p-5">
-                <h2 className="text-subheading font-semibold text-ink">How matching works</h2>
+                <h2 className="text-subheading font-semibold text-ink">How this works</h2>
                 <ul className="mt-2 list-disc space-y-1.5 pl-5 text-body-sm text-ink-muted">
-                  <li>You match only when you&apos;re both interested — then you can chat.</li>
                   <li>
-                    The fit estimate weighs budget, area, lifestyle, interests, room preferences and
-                    timing. It&apos;s a guide, not a guarantee.
+                    &ldquo;Interested&rdquo; is private. Nobody is told — matching (when you&apos;re
+                    both interested) comes in a later update.
                   </li>
-                  <li>Differences are shown as things to talk about, not deal-breakers.</li>
+                  <li>People you pass on won&apos;t be shown again unless you undo.</li>
+                  <li>You only see what each person chose to share — never contact details.</li>
                 </ul>
               </Card>
             </aside>
           </div>
+        ) : people.length === 0 ? (
+          nobody
         ) : (
-          <ResponsiveGrid>
-            {visible.map((person) => (
-              <RoommateProfileCard
-                key={person.id}
-                profile={person}
-                decision={decisions[person.id]}
-                onPass={() =>
-                  decisions[person.id] === "passed"
-                    ? undoDecision(person.id)
-                    : record(person, "passed")
-                }
-                onInterested={() =>
-                  decisions[person.id] === "interested"
-                    ? undoDecision(person.id)
-                    : record(person, "interested")
-                }
-                onViewProfile={() => preview.open(person)}
-              />
-            ))}
-          </ResponsiveGrid>
+          <>
+            <ResponsiveGrid>
+              {people.map((person) => {
+                const decision = decisionOf(person.id);
+                const toggle = (action: RoommateActionValue) =>
+                  decision === action ? void undo(person) : void decide(person, action);
+                return (
+                  <RoommateProfileCard
+                    key={person.id}
+                    profile={toCardData(person)}
+                    hideCompatibility
+                    decision={
+                      decision === "LIKE"
+                        ? "interested"
+                        : decision === "PASS"
+                          ? "passed"
+                          : undefined
+                    }
+                    actionsDisabled={actions.busy.has(person.id)}
+                    onPass={() => toggle("PASS")}
+                    onInterested={() => toggle("LIKE")}
+                    onViewProfile={() => setPreviewing(person)}
+                  />
+                );
+              })}
+            </ResponsiveGrid>
+            <LoadMore
+              hasMore={cursor !== null}
+              loading={loadingMore}
+              error={loadError}
+              onLoadMore={() => void loadMore()}
+              shown={people.length}
+              noun="person"
+            />
+          </>
         )}
       </div>
 
-      {preview.modal}
-      <FiltersModal
+      <PersonModal
+        person={previewing}
+        busy={previewing ? actions.busy.has(previewing.id) : false}
+        onClose={() => setPreviewing(null)}
+        onDecide={(person, action) => void decide(person, action)}
+      />
+      <FilterModal
         open={filtersOpen}
-        initial={filters}
         onClose={() => setFiltersOpen(false)}
-        onApply={(next) => {
-          setFilters(next);
+        title="Filter people"
+        description="Filters only match details people chose to show on their profile. They don't rank anyone."
+        defs={ROOMMATE_FILTERS}
+        values={filters}
+        dynamicOptions={dynamicOptions}
+        onApply={(values) => {
           setFiltersOpen(false);
+          apply(values);
         }}
       />
     </PageContainer>
   );
 }
 
-function FiltersModal({
-  open,
-  initial,
-  onClose,
-  onApply,
-}: {
-  open: boolean;
-  initial: Filters;
-  onClose: () => void;
-  onApply: (filters: Filters) => void;
-}) {
-  const [draft, setDraft] = useState(initial);
-  const [lastInitial, setLastInitial] = useState(initial);
-  // Re-sync the draft when the applied filters change (e.g. "Clear filters" elsewhere).
-  if (initial !== lastInitial) {
-    setLastInitial(initial);
-    setDraft(initial);
-  }
-
+/** Shown instead of discovery when the viewer has no profile yet. */
+export function NeedsProfile() {
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Filter people"
-      description="Filters narrow the sample profiles shown here. They don't rank anyone."
-      footer={
-        <>
-          <Button variant="ghost" onClick={() => setDraft(defaultFilters)}>
-            Reset
-          </Button>
-          <Button onClick={() => onApply(draft)}>Show results</Button>
-        </>
-      }
-    >
-      <div className="space-y-5">
-        <Field id="filter-locality" label="Preferred area">
-          <Select
-            id="filter-locality"
-            value={draft.locality}
-            onChange={(event) => setDraft({ ...draft, locality: event.target.value })}
-            options={[
-              { value: "any", label: "Any area" },
-              ...allLocalities.map((name) => ({ value: name, label: name })),
-            ]}
-          />
-        </Field>
-        <Field id="filter-budget" label="Your maximum budget" helper="Per person, per month.">
-          <Select
-            id="filter-budget"
-            value={draft.maxBudget}
-            aria-describedby="filter-budget-helper"
-            onChange={(event) => setDraft({ ...draft, maxBudget: event.target.value })}
-            options={[
-              { value: "any", label: "Any budget" },
-              { value: "10000", label: "Up to ₹10,000" },
-              { value: "15000", label: "Up to ₹15,000" },
-              { value: "20000", label: "Up to ₹20,000" },
-            ]}
-          />
-        </Field>
-        <RadioGroup
-          name="filter-occupation"
-          legend="Occupation"
-          value={draft.occupation}
-          onChange={(value) => setDraft({ ...draft, occupation: value as Filters["occupation"] })}
-          options={[
-            { value: "any", label: "Anyone" },
-            { value: "student", label: occupationCategoryLabel.student },
-            { value: "working_professional", label: occupationCategoryLabel.working_professional },
-            { value: "relocating", label: occupationCategoryLabel.relocating },
-          ]}
-        />
-        <Checkbox
-          label="Non-smokers only"
-          description="Hide people who smoke, including outside."
-          checked={draft.nonSmokingOnly}
-          onChange={(event) => setDraft({ ...draft, nonSmokingOnly: event.target.checked })}
-        />
-        <p className="flex items-start gap-2 text-caption text-ink-muted">
-          <UsersRound aria-hidden="true" className="mt-px size-4 shrink-0" />
-          More filters (move-in date, lifestyle and room preferences) arrive with real discovery.
-        </p>
-      </div>
-    </Modal>
+    <PageContainer>
+      <PageHeader title="Discover roommates" />
+      <EmptyState
+        className="mt-6"
+        icon={<UserRoundPlus />}
+        size="page"
+        headingLevel="h2"
+        title="Create your profile first"
+        description="People you're interested in need to be able to see who you are, so discovery starts with your profile. It takes a couple of minutes."
+        action={<ButtonLink href="/profile/setup">Create your profile</ButtonLink>}
+      />
+    </PageContainer>
   );
 }

@@ -1,4 +1,5 @@
-// Prisma schema. Phases 2–6: accounts, profiles, lifestyle and housing preferences, listings.
+// Prisma schema. Phases 2–7: accounts, profiles, lifestyle and housing preferences, listings,
+// discovery actions and saved listings.
 // Phase 3 adds the user profile (public-facing, separate from private account data),
 // interests, profile photos and the media store. Lifestyle, housing, listing and
 // matching models belong to later phases (TRD §5) and must arrive in their own migrations.
@@ -45,6 +46,11 @@ model User {
   sessions Session[]
   profile  Profile?
   listings Listing[]
+
+  /// Phase 7: likes/passes this person gave, and received.
+  discoveryActionsGiven    RoommateDiscoveryAction[] @relation("ActionActor")
+  discoveryActionsReceived RoommateDiscoveryAction[] @relation("ActionTarget")
+  savedListings            SavedListing[]
 
   @@map("users")
 }
@@ -487,9 +493,14 @@ model Listing {
   rules         ListingRule[]
   photos        ListingPhoto[]
   statusChanges ListingStatusChange[]
+  savedBy       SavedListing[]
 
   @@index([ownerUserId, status])
   @@index([status, region, city])
+  /// Phase 7 discovery: the default and rent sorts, and the locality filter.
+  @@index([status, publishedAt])
+  @@index([status, rentMinor])
+  @@index([localityKey])
   @@map("listings")
 }
 
@@ -548,4 +559,49 @@ model ListingStatusChange {
 
   @@index([listingId, createdAt])
   @@map("listing_status_changes")
+}
+
+// ─────────────────────────────── Phase 7: discovery ───────────────────────────────
+
+/// A person's decision about another person in roommate discovery (KB §9, PRD §8.4).
+/// LIKE records interest only — a mutual match is created by the matching phase (Phase 8).
+enum RoommateAction {
+  LIKE
+  PASS
+}
+
+/// TRD §5 "Like" (actor, target, created_at, unique actor-target), restricted to people.
+/// Keyed by account, not profile, so a decision survives profile edits; the API addresses
+/// people by profile id and resolves the account on the server. One current action per pair:
+/// changing your mind updates the row, undo deletes it. A CHECK forbids acting on yourself.
+model RoommateDiscoveryAction {
+  id           String         @id @default(uuid()) @db.Uuid
+  actorUserId  String         @map("actor_user_id") @db.Uuid
+  actor        User           @relation("ActionActor", fields: [actorUserId], references: [id], onDelete: Cascade)
+  targetUserId String         @map("target_user_id") @db.Uuid
+  target       User           @relation("ActionTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+  action       RoommateAction
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([actorUserId, targetUserId])
+  /// Phase 8: "who likes me" and the mutual-like check.
+  @@index([targetUserId, action])
+  @@map("roommate_discovery_actions")
+}
+
+/// TRD §5 "SavedItem", for listings. Saving a listing is a bookmark: it is not a roommate
+/// like and creates no match or inquiry. The row outlives a pause or archive (shown as "no
+/// longer available") and goes with the listing or the account.
+model SavedListing {
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listingId String   @map("listing_id") @db.Uuid
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([userId, listingId])
+  @@index([userId, createdAt])
+  @@index([listingId])
+  @@map("saved_listings")
 }

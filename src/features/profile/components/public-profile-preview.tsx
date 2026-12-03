@@ -15,7 +15,8 @@ export function toCardData(profile: PublicProfile): RoommateCardData {
     },
     bio: profile.bio ?? "",
     interests: profile.interests.map((interest) => interest.label),
-    portraitTone: 0,
+    // A stable illustration colour per person (when there is no visible photo).
+    portraitTone: parseInt(profile.id.slice(0, 2), 16) || 0,
     photoUrl: profile.photo?.url ?? null,
     lifestyleTags: profile.lifestyleTags,
     ...housingCardData(profile),
@@ -88,38 +89,7 @@ export function PublicProfilePreview({
         headingLevel="h3"
       />
       <div className="flex flex-col gap-4">
-        {profile.prompts.length > 0 && (
-          <Card className="p-5">
-            <h3 className="text-subheading font-semibold text-ink">About me</h3>
-            <dl className="mt-3 flex flex-col gap-4">
-              {profile.prompts.map((prompt) => (
-                <div key={prompt.key}>
-                  <dt className="text-label font-semibold text-ink">{prompt.question}</dt>
-                  <dd className="mt-1 text-body-sm whitespace-pre-line text-ink-muted">
-                    {prompt.answer}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </Card>
-        )}
-        {profile.housing && (
-          <Card className="p-5">
-            <h3 className="text-subheading font-semibold text-ink">
-              {profile.housing.context === "HAVE_PLACE" ? "Their place" : "Looking for"}
-            </h3>
-            <dl className="mt-3 flex flex-col gap-3">
-              {profile.housing.items
-                .filter((item) => item.key !== "context")
-                .map((item) => (
-                  <div key={item.key}>
-                    <dt className="text-label font-semibold text-ink">{item.question}</dt>
-                    <dd className="mt-0.5 text-body-sm text-ink-muted">{item.answer}</dd>
-                  </div>
-                ))}
-            </dl>
-          </Card>
-        )}
+        <PublicProfileDetails profile={profile} />
         <Card tone="sage" className="p-5">
           <h3 className="flex items-center gap-2 text-subheading font-semibold text-ink">
             <Info aria-hidden="true" className="size-4.5" />
@@ -133,5 +103,54 @@ export function PublicProfilePreview({
         </Card>
       </div>
     </div>
+  );
+}
+
+/**
+ * The about-me answers and shared housing details of a public profile. Shared by the owner's
+ * preview and the discovery profile view, so both render exactly the same public data.
+ */
+export function PublicProfileDetails({
+  profile,
+  headingLevel: Heading = "h3",
+}: {
+  profile: PublicProfile;
+  headingLevel?: "h2" | "h3";
+}) {
+  return (
+    <>
+      {profile.prompts.length > 0 && (
+        <Card className="p-5">
+          <Heading className="text-subheading font-semibold text-ink">About me</Heading>
+          <dl className="mt-3 flex flex-col gap-4">
+            {profile.prompts.map((prompt) => (
+              <div key={prompt.key}>
+                <dt className="text-label font-semibold text-ink">{prompt.question}</dt>
+                <dd className="mt-1 text-body-sm whitespace-pre-line text-ink-muted">
+                  {prompt.answer}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Card>
+      )}
+      {profile.housing && (
+        <Card className="p-5">
+          <Heading className="text-subheading font-semibold text-ink">
+            {profile.housing.context === "HAVE_PLACE" ? "Their place" : "Looking for"}
+          </Heading>
+          <dl className="mt-3 flex flex-col gap-3">
+            {profile.housing.items
+              .filter((item) => item.key !== "context")
+              .map((item) => (
+                <div key={item.key}>
+                  <dt className="text-label font-semibold text-ink">{item.question}</dt>
+                  <dd className="mt-0.5 text-body-sm text-ink-muted">{item.answer}</dd>
+                </div>
+              ))}
+          </dl>
+        </Card>
+      )}
+    </>
   );
 }

@@ -13,7 +13,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Logo } from "@/components/layout/logo";
 import { CompatibilityBreakdown } from "@/components/product/compatibility";
-import { PropertyListingCard } from "@/components/product/listing-card";
+import { listingCardFromDemo, PropertyListingCard } from "@/components/product/listing-card";
 import { RoommateProfileCard } from "@/components/product/roommate-card";
 import { ButtonLink } from "@/components/ui/button";
 import { brand } from "@/config/brand";
@@ -133,8 +133,8 @@ export function LandingPage() {
                 </ButtonLink>
               </div>
               <p className="mt-4 text-caption text-ink-muted">
-                Early access: accounts are real, but people, rooms and matches inside the app are
-                still sample data.
+                Early access: accounts, profiles, listings and discovery are real; matches and
+                messages inside the app are still sample data.
               </p>
             </div>
 
@@ -150,7 +150,7 @@ export function LandingPage() {
                   headingLevel="h2"
                 />
                 <PropertyListingCard
-                  listing={heroListing}
+                  listing={listingCardFromDemo(heroListing)}
                   className="hidden sm:mt-12 sm:flex sm:rotate-1"
                   headingLevel="h2"
                 />

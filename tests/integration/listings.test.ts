@@ -728,7 +728,12 @@ describe("public view and privacy", () => {
         "photos",
         "provider",
         "availabilityConfirmedOn",
+        // Phase 7: a summary for discovery cards, built from the facts above.
+        "card",
       ].sort(),
+    );
+    expect(Object.keys(listing.card as object).sort()).toEqual(
+      ["availableLabel", "bedrooms", "depositMinor", "furnishingLabel"].sort(),
     );
     expect(listing.location).toEqual({
       locality: "Koramangala",

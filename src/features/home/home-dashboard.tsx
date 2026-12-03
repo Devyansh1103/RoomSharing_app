@@ -5,13 +5,13 @@ import Link from "next/link";
 import { DemoNotice } from "@/components/feedback/preview-notices";
 import { EmptyState } from "@/components/feedback/states";
 import { PageContainer, PageHeader, SectionHeader } from "@/components/layout/page";
-import { PropertyListingCard } from "@/components/product/listing-card";
+import { listingCardFromDemo, PropertyListingCard } from "@/components/product/listing-card";
 import { ProfileCompletion } from "@/components/product/profile-completion";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { demoListings, demoMatches, demoRoommates, findDemoRoommate } from "@/data/demo";
+import { demoListings, demoMatches, findDemoRoommate } from "@/data/demo";
 import { useSession } from "@/features/auth/session-provider";
 import { useDemoSession } from "@/features/demo-session/demo-session";
 import { useListingPreviews } from "@/features/rooms/listing-previews";
@@ -61,7 +61,7 @@ export function HomeDashboard() {
                 </span>
                 <span className="mt-4 text-subheading font-semibold text-ink">Find roommates</span>
                 <span className="mt-1 text-body-sm text-ink-muted">
-                  {demoRoommates.length} sample people with explained compatibility.
+                  People looking to share a home. Like or pass, one at a time.
                 </span>
                 <span className="mt-4 inline-flex items-center gap-1 text-label font-semibold text-coral-700">
                   Browse people
@@ -80,7 +80,7 @@ export function HomeDashboard() {
                 </span>
                 <span className="mt-4 text-subheading font-semibold text-ink">Find a room</span>
                 <span className="mt-1 text-body-sm text-ink-muted">
-                  {demoListings.length} sample rooms and flats, with the rent basis spelled out.
+                  Rooms and flats from members, with the rent basis spelled out.
                 </span>
                 <span className="mt-4 inline-flex items-center gap-1 text-label font-semibold text-primary-700">
                   Browse rooms
@@ -147,7 +147,7 @@ export function HomeDashboard() {
               {suggested.map((listing) => (
                 <PropertyListingCard
                   key={listing.id}
-                  listing={listing}
+                  listing={listingCardFromDemo(listing)}
                   {...previews.cardProps(listing)}
                 />
               ))}

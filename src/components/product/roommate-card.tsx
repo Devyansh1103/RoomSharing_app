@@ -56,6 +56,8 @@ export interface RoommateProfileCardProps {
   headingLevel?: "h2" | "h3";
   /** Hide the fit estimate, e.g. when previewing your own public card. */
   hideCompatibility?: boolean;
+  /** Disables Interested / Not for me, e.g. while a decision is being saved. */
+  actionsDisabled?: boolean;
   className?: string;
 }
 
@@ -73,6 +75,7 @@ export function RoommateProfileCard({
   onViewProfile,
   headingLevel: Heading = "h3",
   hideCompatibility,
+  actionsDisabled,
   className,
 }: RoommateProfileCardProps) {
   const feature = variant === "feature";
@@ -82,6 +85,7 @@ export function RoommateProfileCard({
   return (
     <article
       aria-labelledby={headingId}
+      data-profile-id={profile.id}
       className={cn(
         "@container flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-sm",
         decision === "passed" && "opacity-70",
@@ -200,6 +204,7 @@ export function RoommateProfileCard({
                 className={cn(!onInterested && "col-span-2")}
                 leadingIcon={<X aria-hidden="true" className="hidden size-5 @[19rem]:block" />}
                 onClick={onPass}
+                disabled={actionsDisabled}
                 aria-pressed={decision === "passed"}
                 aria-label={`Not for me: ${profile.displayName}`}
               >
@@ -213,6 +218,7 @@ export function RoommateProfileCard({
                 className={cn(!onPass && "col-span-2")}
                 leadingIcon={<Heart aria-hidden="true" className="hidden size-5 @[19rem]:block" />}
                 onClick={onInterested}
+                disabled={actionsDisabled}
                 aria-pressed={decision === "interested"}
                 aria-label={`Interested: ${profile.displayName}`}
               >

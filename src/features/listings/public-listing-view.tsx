@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/format";
 import { formatAmount } from "@/lib/listings/values";
 import type { PublicFact, PublicListing } from "@/lib/listings/types";
-import { ListingImage } from "./listing-image";
+import { ListingImage } from "@/components/product/listing-image";
 
 /**
  * A listing exactly as other signed-in members would see it. Rendered only from a

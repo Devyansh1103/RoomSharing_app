@@ -1,174 +1,196 @@
 "use client";
 
 import { Bookmark, Search } from "lucide-react";
-import { useMemo, useState } from "react";
-import { DemoNotice } from "@/components/feedback/preview-notices";
-import { EmptyState } from "@/components/feedback/states";
+import Link from "next/link";
+import { useCallback, useState } from "react";
+import { EmptyState, ErrorState } from "@/components/feedback/states";
 import { PageContainer, PageHeader, ResponsiveGrid } from "@/components/layout/page";
-import { PropertyListingCard } from "@/components/product/listing-card";
-import { Button } from "@/components/ui/button";
-import { Input, Select } from "@/components/ui/form-controls";
-import { demoListings } from "@/data/demo";
-import { useDemoSession } from "@/features/demo-session/demo-session";
+import { listingCardFromPublic, PropertyListingCard } from "@/components/product/listing-card";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { getJson } from "@/features/auth/api-client";
+import {
+  ActiveFilters,
+  activeFilterCount,
+  FilterButton,
+  FilterModal,
+  SortSelect,
+  useDiscoveryNavigation,
+} from "@/features/discovery/filters";
+import { LoadMore } from "@/features/discovery/load-more";
 import { cn } from "@/lib/cn";
-import { pluralize } from "@/lib/format";
-import { roomTypeLabel } from "@/lib/labels";
-import type { Listing, RoomType } from "@/types/domain";
-import { useListingPreviews } from "./listing-previews";
+import { LISTING_FILTERS, LISTING_SORTS, type ListingSort } from "@/lib/discovery/catalog";
+import { toSearchParams, type FilterValues } from "@/lib/discovery/query";
+import type { DiscoveryListing, ListingPage } from "@/lib/discovery/types";
+import { useSaveListing } from "./use-save-listing";
 
-type SortKey = "soonest" | "confirmed";
-
-const roomTypes = Object.keys(roomTypeLabel) as RoomType[];
-
-function sortListings(listings: Listing[], sort: SortKey): Listing[] {
-  const copy = [...listings];
-  if (sort === "soonest") copy.sort((a, b) => a.availableFrom.localeCompare(b.availableFrom));
-  if (sort === "confirmed")
-    copy.sort((a, b) => b.availabilityConfirmedOn.localeCompare(a.availabilityConfirmedOn));
-  return copy;
+export interface DiscoverRoomsProps {
+  /** First page, loaded on the server with the same filters. Null when the URL was invalid. */
+  initial: ListingPage | null;
+  filters: FilterValues;
+  sort: ListingSort;
+  /** Set when the filters in the link couldn't be read. */
+  invalidLink?: boolean;
 }
 
-export function DiscoverRooms() {
-  const { savedListingIds } = useDemoSession();
-  const previews = useListingPreviews();
-  const [query, setQuery] = useState("");
-  const [types, setTypes] = useState<ReadonlySet<RoomType>>(() => new Set());
-  const [savedOnly, setSavedOnly] = useState(false);
-  const [sort, setSort] = useState<SortKey>("soonest");
+/**
+ * Room discovery: active listings from other members, filtered and sorted by the server.
+ * Rooms are bookmarked (saved) — never "liked": a saved room isn't a roommate match, and
+ * asking about a room (an inquiry) arrives in a later phase.
+ */
+export function DiscoverRooms({ initial, filters, sort, invalidLink }: DiscoverRoomsProps) {
+  const { navigate, pending } = useDiscoveryNavigation(LISTING_FILTERS, LISTING_SORTS[0].value);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [listings, setListings] = useState<DiscoveryListing[]>(initial?.listings ?? []);
+  const [cursor, setCursor] = useState(initial?.nextCursor ?? null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const filtered = demoListings.filter((listing) => {
-      if (types.size > 0 && !types.has(listing.roomType)) return false;
-      if (savedOnly && !savedListingIds.has(listing.id)) return false;
-      if (q && !`${listing.title} ${listing.locality.name}`.toLowerCase().includes(q)) return false;
-      return true;
+  const markSaved = useCallback(
+    (id: string, saved: boolean) =>
+      setListings((current) => current.map((l) => (l.id === id ? { ...l, saved } : l))),
+    [],
+  );
+  const save = useSaveListing(markSaved);
+
+  const loadMore = async () => {
+    if (!cursor || loadingMore) return;
+    setLoadingMore(true);
+    setLoadError(null);
+    const query = toSearchParams(LISTING_FILTERS, filters, { sort, cursor });
+    const result = await getJson<ListingPage>(`/api/discovery/listings?${query}`);
+    setLoadingMore(false);
+    if (!result.ok) {
+      setLoadError(result.message);
+      return;
+    }
+    // A listing can move between pages while you browse (e.g. edited); never show it twice.
+    setListings((current) => {
+      const seen = new Set(current.map((l) => l.id));
+      return [...current, ...result.data.listings.filter((l) => !seen.has(l.id))];
     });
-    return sortListings(filtered, sort);
-  }, [query, types, savedOnly, savedListingIds, sort]);
+    setCursor(result.data.nextCursor);
+  };
 
-  const toggleType = (type: RoomType) =>
-    setTypes((current) => {
-      const next = new Set(current);
-      if (next.has(type)) next.delete(type);
-      else next.add(type);
-      return next;
-    });
-
-  const chip = (selected: boolean) =>
-    cn(
-      "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-label font-semibold transition-colors",
-      selected
-        ? "border-primary-600 bg-primary-50 text-primary-800"
-        : "border-line-strong bg-surface text-ink-muted hover:text-ink",
-    );
+  const filterCount = activeFilterCount(filters);
+  const apply = (values: FilterValues) => navigate(values, sort);
 
   return (
     <PageContainer>
       <PageHeader
         title="Discover rooms"
-        description="Rooms and flats from current flatmates, owners and authorised representatives. Asking about a room sends an inquiry to the provider — it isn't a roommate match."
+        description="Rooms and flats listed by owners, authorised representatives and current flatmates. Saving a room keeps it for later — it isn't a roommate match."
+        actions={
+          <ButtonLink
+            href="/discover/rooms/saved"
+            variant="secondary"
+            leadingIcon={<Bookmark aria-hidden="true" className="size-4" />}
+          >
+            Saved rooms
+          </ButtonLink>
+        }
       />
-      <DemoNotice className="mt-4" />
 
-      <div className="mt-6 flex flex-col gap-3 lg:flex-row lg:items-end">
-        <div className="w-full lg:max-w-sm">
-          <label htmlFor="room-search" className="sr-only">
-            Search rooms by title or area
-          </label>
-          <Input
-            id="room-search"
-            type="search"
-            placeholder="Search by title or area"
-            leadingIcon={<Search />}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <FilterButton count={filterCount} onClick={() => setFiltersOpen(true)} />
+        <div className="ml-auto w-full sm:w-auto">
+          <SortSelect
+            id="room-sort"
+            value={sort}
+            options={LISTING_SORTS}
+            onChange={(next) => navigate(filters, next)}
           />
         </div>
-        <div className="flex items-end gap-2 lg:ml-auto">
-          <div className="w-full sm:w-56">
-            <label htmlFor="room-sort" className="mb-1.5 block text-label font-semibold text-ink">
-              Sort by
-            </label>
-            <Select
-              id="room-sort"
-              value={sort}
-              onChange={(event) => setSort(event.target.value as SortKey)}
-              options={[
-                { value: "soonest", label: "Available soonest" },
-                { value: "confirmed", label: "Recently confirmed" },
-              ]}
-            />
-          </div>
-        </div>
+      </div>
+      <div className="mt-3">
+        <ActiveFilters defs={LISTING_FILTERS} values={filters} onChange={apply} />
       </div>
 
-      <div
-        role="group"
-        aria-label="Filter by room type"
-        className="mt-4 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]"
-      >
-        {roomTypes.map((type) => (
-          <button
-            key={type}
-            type="button"
-            aria-pressed={types.has(type)}
-            className={chip(types.has(type))}
-            onClick={() => toggleType(type)}
-          >
-            {roomTypeLabel[type]}
-          </button>
-        ))}
-        <span aria-hidden="true" className="mx-1 w-px shrink-0 self-stretch bg-line" />
-        <button
-          type="button"
-          aria-pressed={savedOnly}
-          className={chip(savedOnly)}
-          onClick={() => setSavedOnly((v) => !v)}
-        >
-          <Bookmark aria-hidden="true" className={cn("size-4", savedOnly && "fill-current")} />
-          Saved ({savedListingIds.size})
-        </button>
-      </div>
-
-      <p className="mt-5 mb-3 text-body-sm text-ink-muted" aria-live="polite">
-        {pluralize(results.length, "room")} in the sample
+      <p className="sr-only" role="status" aria-live="polite">
+        {pending ? "Updating results…" : ""}
       </p>
 
-      {results.length === 0 ? (
-        <EmptyState
-          icon={savedOnly ? <Bookmark /> : <Search />}
-          title={savedOnly ? "No saved rooms yet" : "No rooms match"}
-          description={
-            savedOnly
-              ? "Use the bookmark on any listing to keep it here during this session."
-              : "Try another area or clear the room-type filters."
-          }
-          action={
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setQuery("");
-                setTypes(new Set());
-                setSavedOnly(false);
-              }}
-            >
-              Show all rooms
-            </Button>
-          }
-        />
-      ) : (
-        <ResponsiveGrid>
-          {results.map((listing) => (
-            <PropertyListingCard
-              key={listing.id}
-              listing={listing}
-              {...previews.cardProps(listing)}
+      <div
+        className={cn("mt-5 transition-opacity", pending && "pointer-events-none opacity-60")}
+        aria-busy={pending}
+      >
+        {invalidLink ? (
+          <ErrorState
+            title="Some filters in this link aren't valid"
+            description="Clear the filters to see all rooms."
+            action={<Button onClick={() => apply({})}>Clear filters</Button>}
+          />
+        ) : listings.length === 0 ? (
+          <EmptyState
+            icon={<Search />}
+            size="page"
+            headingLevel="h2"
+            title={filterCount > 0 ? "No rooms match these filters" : "No rooms listed yet"}
+            description={
+              filterCount > 0
+                ? "Try a wider rent range, another area or fewer amenities."
+                : "When members list rooms or flats, they'll appear here. You can list your own place too."
+            }
+            action={
+              filterCount > 0 ? (
+                <Button variant="secondary" onClick={() => apply({})}>
+                  Clear filters
+                </Button>
+              ) : (
+                <ButtonLink href="/listings" variant="secondary">
+                  Go to My listings
+                </ButtonLink>
+              )
+            }
+          />
+        ) : (
+          <>
+            <ResponsiveGrid>
+              {listings.map((listing) => (
+                <PropertyListingCard
+                  key={listing.id}
+                  listing={listingCardFromPublic(listing)}
+                  saved={listing.saved}
+                  saveBusy={save.busy.has(listing.id)}
+                  onToggleSave={() => save.toggle(listing.id, listing.saved)}
+                  detailsHref={`/discover/rooms/${listing.id}`}
+                />
+              ))}
+            </ResponsiveGrid>
+            <LoadMore
+              hasMore={cursor !== null}
+              loading={loadingMore}
+              error={loadError}
+              onLoadMore={loadMore}
+              shown={listings.length}
+              noun="room"
             />
-          ))}
-        </ResponsiveGrid>
-      )}
-      {previews.modals}
+          </>
+        )}
+      </div>
+
+      <p className="mt-8 text-caption text-ink-muted">
+        Locations are approximate areas. The exact address is shared by the person listing, later
+        and by choice. Never pay a deposit before you&apos;ve seen the place.{" "}
+        <Link
+          href="/listings"
+          className="font-semibold text-primary-700 underline underline-offset-2"
+        >
+          List your own place
+        </Link>
+      </p>
+
+      <FilterModal
+        open={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+        title="Filter rooms"
+        description="Filters narrow the list; they don't rank anything."
+        defs={LISTING_FILTERS}
+        values={filters}
+        onApply={(values) => {
+          setFiltersOpen(false);
+          apply(values);
+        }}
+      />
     </PageContainer>
   );
 }

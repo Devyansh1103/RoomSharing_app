@@ -1,37 +1,38 @@
 "use client";
 
-import { Heart, RotateCcw, UsersRound, X } from "lucide-react";
-import { useRef, useState, type PointerEvent } from "react";
-import { EmptyState } from "@/components/feedback/states";
-import { RoommateProfileCard } from "@/components/product/roommate-card";
-import { Button } from "@/components/ui/button";
+import { Heart, X } from "lucide-react";
+import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { RoommateProfileCard, type RoommateCardData } from "@/components/product/roommate-card";
 import { cn } from "@/lib/cn";
-import type { RoommateDecision } from "@/features/demo-session/demo-session";
-import type { RoommateProfile } from "@/types/domain";
+import type { RoommateActionValue } from "@/lib/discovery/types";
 
 const SWIPE_THRESHOLD = 110;
 
 export interface SwipeDeckProps {
-  queue: RoommateProfile[];
-  total: number;
-  onDecide: (profile: RoommateProfile, decision: RoommateDecision) => void;
-  onViewProfile: (profile: RoommateProfile) => void;
-  onStartOver: () => void;
-  onBrowseAll: () => void;
+  /** The person on top of the deck; `empty` is shown when there is none. */
+  current: RoommateCardData | undefined;
+  hasNext: boolean;
+  /** A decision is being saved: the card can't be swiped or decided again until it settles. */
+  busy: boolean;
+  onDecide: (action: RoommateActionValue) => void;
+  onViewProfile: () => void;
+  empty: ReactNode;
 }
 
 /**
- * One-at-a-time discovery. Dragging the card left/right is an optional shortcut for pointer
- * and touch users; the Interested / Not for me buttons are always available and are the
- * primary, keyboard-accessible path. `touch-action: pan-y` keeps vertical scrolling working.
+ * One-at-a-time discovery. The Interested / Not for me buttons are the primary path (and work
+ * with the keyboard); dragging the card right/left is a shortcut for pointer and touch users,
+ * and ← / → do the same while focus is inside the deck. The card only leaves once the
+ * decision is saved, so a failed request never silently loses a choice.
+ * `touch-action: pan-y` keeps vertical scrolling working on touch screens.
  */
 export function SwipeDeck({
-  queue,
-  total,
+  current,
+  hasNext,
+  busy,
   onDecide,
   onViewProfile,
-  onStartOver,
-  onBrowseAll,
+  empty,
 }: SwipeDeckProps) {
   const [dragX, setDragX] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -39,42 +40,26 @@ export function SwipeDeck({
   const gesture = useRef<{ x: number; y: number; id: number; dx: number; active: boolean } | null>(
     null,
   );
-
-  const current = queue[0];
-  const next = queue[1];
-
-  if (!current) {
-    return (
-      <EmptyState
-        size="page"
-        headingLevel="h2"
-        icon={<UsersRound />}
-        title="You've seen everyone in this sample"
-        description="In the full app, new people appear as they join. You can start this preview over or browse all sample profiles."
-        action={
-          <>
-            <Button
-              variant="secondary"
-              leadingIcon={<RotateCcw aria-hidden="true" className="size-4" />}
-              onClick={onStartOver}
-            >
-              Start over
-            </Button>
-            <Button onClick={onBrowseAll}>Browse all</Button>
-          </>
-        }
-      />
-    );
+  const [lastId, setLastId] = useState(current?.id);
+  const [wasBusy, setWasBusy] = useState(busy);
+  // A new person on top starts centred. A swiped card waits off-centre while its decision is
+  // saved; if saving fails (same person still on top) it springs back.
+  if (current?.id !== lastId || busy !== wasBusy) {
+    setLastId(current?.id);
+    setWasBusy(busy);
+    if (!busy) setDragX(0);
   }
 
-  const decide = (decision: RoommateDecision) => {
-    setDragX(0);
-    onDecide(current, decision);
+  if (!current) return <>{empty}</>;
+
+  const decide = (action: RoommateActionValue) => {
+    if (busy) return;
+    onDecide(action);
   };
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     // Let buttons and links inside the card handle their own clicks.
-    if ((event.target as HTMLElement).closest("button, a")) return;
+    if (busy || (event.target as HTMLElement).closest("button, a")) return;
     gesture.current = {
       x: event.clientX,
       y: event.clientY,
@@ -105,21 +90,32 @@ export function SwipeDeck({
     gesture.current = null;
     setDragging(false);
     if (!g?.active) return;
-    if (g.dx > SWIPE_THRESHOLD) decide("interested");
-    else if (g.dx < -SWIPE_THRESHOLD) decide("passed");
+    // Below the threshold — or while saving — the card springs back.
+    if (g.dx > SWIPE_THRESHOLD && !busy) decide("LIKE");
+    else if (g.dx < -SWIPE_THRESHOLD && !busy) decide("PASS");
     else setDragX(0);
   };
 
-  const intent = dragX > 40 ? "interested" : dragX < -40 ? "passed" : null;
-  const position = total - queue.length + 1;
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      decide("LIKE");
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      decide("PASS");
+    }
+  };
+
+  const intent = dragX > 40 ? "LIKE" : dragX < -40 ? "PASS" : null;
 
   return (
-    <div>
-      <p className="mb-3 text-center text-caption text-ink-muted" aria-live="polite">
-        Profile {position} of {total}
+    <div onKeyDown={onKeyDown} aria-keyshortcuts="ArrowLeft ArrowRight">
+      <p className="sr-only" aria-live="polite">
+        Now showing {current.displayName}.
       </p>
       <div className="relative">
-        {next && (
+        {hasNext && (
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-4 top-3 -bottom-2 rounded-xl border border-line bg-surface-muted"
@@ -127,6 +123,7 @@ export function SwipeDeck({
         )}
         <div
           key={current.id}
+          data-testid="swipe-card"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={endDrag}
@@ -141,6 +138,7 @@ export function SwipeDeck({
             // (overflow: hidden) is one — so pan-y must be set on the descendants too.
             "relative animate-fade-in touch-pan-y select-none [&_*]:touch-pan-y",
             !dragging && "transition-transform duration-200 ease-out",
+            busy && "opacity-80",
           )}
           style={{ transform: `translateX(${dragX}px) rotate(${dragX / 24}deg)` }}
         >
@@ -148,28 +146,30 @@ export function SwipeDeck({
             profile={current}
             variant="feature"
             headingLevel="h2"
-            onPass={() => decide("passed")}
-            onInterested={() => decide("interested")}
-            onViewProfile={() => onViewProfile(current)}
+            hideCompatibility
+            actionsDisabled={busy}
+            onPass={() => decide("PASS")}
+            onInterested={() => decide("LIKE")}
+            onViewProfile={onViewProfile}
           />
           {intent && (
             <span
               aria-hidden="true"
               className={cn(
                 "absolute top-20 inline-flex items-center gap-2 rounded-lg border-2 bg-surface px-3 py-1.5 text-subheading font-bold shadow-md",
-                intent === "interested"
+                intent === "LIKE"
                   ? "left-6 -rotate-6 border-coral-600 text-coral-700"
                   : "right-6 rotate-6 border-ink-muted text-ink-muted",
               )}
             >
-              {intent === "interested" ? <Heart className="size-5" /> : <X className="size-5" />}
-              {intent === "interested" ? "Interested" : "Not for me"}
+              {intent === "LIKE" ? <Heart className="size-5" /> : <X className="size-5" />}
+              {intent === "LIKE" ? "Interested" : "Not for me"}
             </span>
           )}
         </div>
       </div>
       <p className="mt-3 text-center text-caption text-ink-muted">
-        Tip: on touch screens you can also drag the card right or left.
+        {busy ? "Saving your choice…" : "Tip: drag the card right or left, or use the ← → keys."}
       </p>
     </div>
   );

@@ -22,7 +22,7 @@ function moneyFormat(currency: string): Intl.NumberFormat {
 }
 
 /** Money is stored in minor units (paise), as recommended by TRD §6. */
-export function formatMoney(money: Money): string {
+export function formatMoney(money: Money | { amountMinor: number; currency: string }): string {
   return moneyFormat(money.currency).format(money.amountMinor / 100);
 }
 

@@ -25,7 +25,7 @@ import { checkPhotoFile } from "@/features/profile/components/photo-picker";
 import { LISTING_PHOTO_LIMITS, PHOTO_CATEGORIES } from "@/lib/listings/catalog";
 import type { OwnerListing, OwnerListingPhoto } from "@/lib/listings/types";
 import { photoCategoryLabel } from "@/lib/listings/values";
-import { ListingImage } from "./listing-image";
+import { ListingImage } from "@/components/product/listing-image";
 
 const MAX_MB = LISTING_PHOTO_LIMITS.maxUploadBytes / (1024 * 1024);
 const SHAPE_MESSAGE = "This image is too long and narrow. Use a regular photo of the space.";
