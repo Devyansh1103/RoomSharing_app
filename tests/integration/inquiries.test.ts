@@ -375,6 +375,8 @@ describe("POST /api/listings/:listingId/inquiries", () => {
     expect((await act(seeker.cookie, a.id, "withdraw")).status).toBe(200);
     const b = await create(seeker, listingId);
     expect((await act(host.cookie, b.id, "accept")).status).toBe(200);
+    // Phase 10: an accepted inquiry never opens a conversation (messaging is match-based only).
+    expect(await getDb().conversation.count()).toBe(0);
     expect((await act(host.cookie, b.id, "close")).status).toBe(200);
     const c = await create(seeker, listingId);
     expect((await act(seeker.cookie, c.id, "withdraw")).status).toBe(200);
@@ -691,12 +693,9 @@ describe("inquiry status changes", () => {
     expect(await db.match.count()).toBe(0);
     expect(await db.roommateDiscoveryAction.count()).toBe(0);
     expect(await db.savedListing.count()).toBe(0);
-    // There is no chat or conversation storage at all in this phase.
-    const tables = await db.$queryRaw<{ table_name: string }[]>`
-      SELECT table_name FROM information_schema.tables
-      WHERE table_schema = 'public'
-        AND (table_name ILIKE '%conversation%' OR table_name ILIKE '%message%' OR table_name ILIKE '%chat%')`;
-    expect(tables).toEqual([]);
+    // Phase 10: messaging is match-based only — an accepted inquiry opens no conversation.
+    expect(await db.conversation.count()).toBe(0);
+    expect(await db.message.count()).toBe(0);
   });
 
   it("accepting directly from new records when it was seen", async () => {

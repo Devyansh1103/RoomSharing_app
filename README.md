@@ -4,7 +4,7 @@
 
 A mobile-first platform for finding compatible roommates and shared accommodation.
 
-**Current state: Phase 9 — listing inquiries.**
+**Current state: Phase 10 — real-time messaging.**
 
 - Real accounts (Phase 2): sign up, sign in and sign out, with server-side sessions in PostgreSQL.
 - Real profiles (Phase 3): create, edit and preview a profile with interests, a profile photo and a visibility setting.
@@ -14,8 +14,9 @@ A mobile-first platform for finding compatible roommates and shared accommodatio
 - Discovery (Phase 7): browse real people one at a time (or as a grid) and mark them **Interested** or **Not for me**, with undo; browse active rooms and **save** them. Server-side filters, sorting and paging; filters on people only match details they chose to show. A like is stored privately.
 - Matching (Phase 8): when two people are both interested, the server creates a **match**. Matches see each other's full profile and "Matches only" answers, with an explained, rule-based **compatibility estimate** (budget, location, lifestyle, interests, accommodation, move-in timing; rounded, never 100%, with coverage and "not enough info" where data is missing). Either person can unmatch.
 - Listing inquiries (Phase 9): on an active room, **Ask about this room** sends the provider an inquiry with an optional short introduction (no contact details). Senders follow it under **Inquiries → Sent** and can withdraw it; providers see the sender's public profile under **Inquiries → Received** and can accept, decline or close it. Accepting is not a booking, reservation, lease, payment or roommate match, and it starts no conversation.
+- Messaging (Phase 10): matched members chat in **Messages**. Open a match and press **Message** to start. New messages, read receipts ("Seen") and "typing…" arrive live over a Server-Sent Events stream. Unread counts show in the navigation. After an unmatch, the conversation becomes read-only for both people. Only a mutual match can message: likes, saved rooms and inquiries never open a conversation.
 - Every app page and API endpoint is protected on the server.
-- Messages and the room previews on the landing and home pages are still fictional sample data from Phase 1. There are no notifications yet.
+- The room previews on the landing and home pages are still fictional sample data from Phase 1. There are no email, push or in-app notifications yet (Phase 11).
 
 ## Documents
 
@@ -57,6 +58,10 @@ A mobile-first platform for finding compatible roommates and shared accommodatio
   - [completion report](docs/phase-9/completion-report.md) (includes the lifecycle, test results, a manual test walkthrough and Phase 10 readiness)
   - [API](docs/phase-9/api.md)
   - [database](docs/phase-9/database.md) (with rollback)
+- Phase 10:
+  - [completion report](docs/phase-10/completion-report.md) (includes the architecture, test results, a manual test walkthrough and Phase 11 readiness)
+  - [API and realtime events](docs/phase-10/api.md)
+  - [database](docs/phase-10/database.md) (with retention notes and rollback)
 - [Phase 1 report](docs/phase-1-report.md) and [design system](docs/design-system.md).
 - [Decision log](docs/decision-log.md): proposed decisions awaiting confirmation (D1–D100).
 
@@ -115,7 +120,8 @@ src/
   proxy.ts        Optimistic redirect for signed-out visitors (cookie check only)
   server/         Server-only code: env, db, logger, http helpers, auth (sessions, passwords,
                   rate limits, account service), profile, media (photo processing/storage),
-                  lifestyle, housing, listings, discovery, matching, inquiries. Framework-agnostic where possible
+                  lifestyle, housing, listings, discovery, matching, inquiries, messaging and the
+                  realtime event bus. Framework-agnostic where possible
   lib/auth/       Validation schemas, safe redirects, route list, shared types (client + server)
   lib/profile/    Profile catalog, validation, completion, public-view rule (Phase 3)
   lib/lifestyle/  Lifestyle question catalog (single source of truth), validation, summary (Phase 4)
@@ -125,15 +131,17 @@ src/
   lib/compatibility/  Rule-based compatibility engine: pure, versioned, explained (Phase 8)
   lib/matching/   Match response types (Phase 8)
   lib/inquiries/  Inquiry lifecycle (transitions, status copy), message validation, types (Phase 9)
+  lib/messaging/  Messaging policy (states, limits, unmatch rule), message validation, types and events (Phase 10)
   config/         Brand placeholder; market (country, currency, locale, time zone)
   features/auth/  Login/sign-up forms, session provider, server-side AuthGate
   features/profile/, features/lifestyle/, features/housing/, features/listings/  Profile wizard/editor, lifestyle and housing flows, listing dashboard/editor
   features/roommates/, features/rooms/, features/discovery/  Swipe deck, room grid, saved rooms, filter panel (Phase 7)
   features/matches/  Matches list, match page with compatibility breakdown, "It's a match" dialog (Phase 8)
   features/inquiries/  "Ask about this room", sent and received lists, inquiry page (Phase 9)
+  features/messages/  Realtime provider (EventSource), conversation list, chat view (Phase 10)
   components/     Phase 1 design-system primitives and layout
   features/       Page-level client compositions
-  data/demo/      SYNTHETIC sample data only (landing/home previews, messages)
+  data/demo/      SYNTHETIC sample data only (landing/home previews)
 tests/            unit/, integration/ (real PostgreSQL), e2e/ (Playwright)
 docs/             Phase reports, API/DB/security docs, design system, decision log
 ```

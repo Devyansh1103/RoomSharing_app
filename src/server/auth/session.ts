@@ -108,6 +108,26 @@ export async function validateSessionToken(
   return { ok: true, user: session.user, sessionId: session.id, expiresAt, renewed };
 }
 
+/**
+ * Whether a session validated earlier is still good: it exists (not signed out), hasn't passed
+ * its idle or absolute expiry, and its account is still active. Used by long-lived connections
+ * (the realtime stream) to re-check periodically. Read-only: it never renews the session, so an
+ * open tab doesn't keep a session alive by itself.
+ */
+export async function isSessionStillValid(sessionId: string, now = new Date()): Promise<boolean> {
+  const session = await getDb().session.findUnique({
+    where: { id: sessionId },
+    select: { createdAt: true, expiresAt: true, user: { select: { status: true } } },
+  });
+  if (!session) return false;
+  const absoluteEnd = session.createdAt.getTime() + SESSION_ABSOLUTE_TTL_MS;
+  return (
+    session.expiresAt.getTime() > now.getTime() &&
+    absoluteEnd > now.getTime() &&
+    session.user.status === "ACTIVE"
+  );
+}
+
 /** Deletes the session behind a token. Idempotent: unknown tokens are ignored. */
 export async function invalidateSessionToken(token: string | null | undefined): Promise<void> {
   if (!token || !SESSION_TOKEN_PATTERN.test(token)) return;

@@ -1,6 +1,14 @@
 "use client";
 
-import { ArrowLeft, ArrowLeftRight, Check, CircleHelp, HeartOff, UserX } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  Check,
+  CircleHelp,
+  HeartOff,
+  MessageCircle,
+  UserX,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -83,9 +91,10 @@ export function MatchDetailView({ match }: { match: MatchDetail }) {
                 headingLevel="h2"
               />
               <Card className="flex flex-col gap-3 p-4">
+                <MessageButton matchId={match.id} name={name} />
                 <p className="text-caption text-ink-muted">
-                  Messaging arrives in a later update. Until then, this page is where you can see
-                  what you each share with matches.
+                  Only the two of you can read your conversation. Contact details are never shared
+                  for you — share them only when you&apos;re ready.
                 </p>
                 <div>
                   <Button
@@ -280,6 +289,10 @@ function UnmatchDialog({
           again. They aren&apos;t sent a notification.
         </p>
         <p>
+          If you&apos;ve been messaging, the conversation ends: neither of you can send new
+          messages, and the earlier messages stay readable for both of you.
+        </p>
+        <p>
           If you change your mind later, you can bring back people you passed on in discovery and
           say you&apos;re interested again.
         </p>
@@ -308,5 +321,47 @@ export function MatchUnavailable() {
         action={<ButtonLink href="/matches">Go to your matches</ButtonLink>}
       />
     </PageContainer>
+  );
+}
+
+/**
+ * Opens the conversation for this match (creating it on first use), then goes to it. Only a
+ * mutual, active match has this button; the server checks that again.
+ */
+function MessageButton({ matchId, name }: { matchId: string; name: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const open = async () => {
+    setBusy(true);
+    setError(null);
+    const result = await postJson<{ conversationId: string; created: boolean }>(
+      `/api/matches/${matchId}/conversation`,
+    );
+    if (!result.ok) {
+      setBusy(false);
+      setError(result.message);
+      return;
+    }
+    router.push(`/messages/${result.data.conversationId}`);
+  };
+
+  return (
+    <div>
+      <Button
+        fullWidth
+        leadingIcon={<MessageCircle aria-hidden="true" className="size-4" />}
+        onClick={() => void open()}
+        disabled={busy}
+      >
+        {busy ? "Opening…" : `Message ${name}`}
+      </Button>
+      {error && (
+        <p role="alert" className="mt-2 text-caption font-medium text-danger-700">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

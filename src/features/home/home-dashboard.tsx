@@ -210,14 +210,14 @@ export function HomeDashboard({ recentMatches }: { recentMatches: MatchListItem[
                   ]
                 : [
                     {
-                      title: "Reply to Zoya",
-                      body: "2 unread messages.",
-                      href: "/messages/cv-zoya",
+                      title: "Catch up on your messages",
+                      body: "Chat with the people you've matched with.",
+                      href: "/messages",
                     },
                     {
-                      title: "Say hello to Tara",
-                      body: "You matched today.",
-                      href: "/messages/cv-tara",
+                      title: "Say hello to a new match",
+                      body: "Open a match and send the first message.",
+                      href: "/matches",
                     },
                     {
                       title: "Check your room inquiries",

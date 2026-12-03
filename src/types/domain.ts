@@ -178,34 +178,6 @@ export interface Listing {
   illustration: RoomIllustrationVariant;
 }
 
-/* ---------- Matches, inquiries, messages ---------- */
-
-export type MatchStatus = "new" | "chatting";
-
-export interface Match {
-  id: Id;
-  profileId: Id;
-  matchedOn: IsoDate;
-  status: MatchStatus;
-  conversationId: Id;
-}
-
-export interface ChatMessage {
-  id: Id;
-  /** "me" denotes the current (demo) user. */
-  senderId: "me" | Id;
-  body: string;
-  sentAt: IsoDateTime;
-}
-
-export interface Conversation {
-  id: Id;
-  matchId: Id;
-  participantId: Id;
-  unreadCount: number;
-  messages: ChatMessage[];
-}
-
 /* ---------- Current user ---------- */
 
 export interface ProfileCompletionStep {

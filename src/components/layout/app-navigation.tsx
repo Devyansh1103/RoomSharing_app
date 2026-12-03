@@ -7,18 +7,16 @@ import { useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { Tooltip } from "@/components/ui/tooltip";
-import { demoConversations } from "@/data/demo";
 import { useSession } from "@/features/auth/session-provider";
-import { useDemoSession } from "@/features/demo-session/demo-session";
 import { PreviewInfoModal } from "@/features/demo-session/preview-info";
+import { useRealtime } from "@/features/messages/realtime-provider";
 import { cn } from "@/lib/cn";
 import { Logo, LogoMark } from "./logo";
 import { isActivePath, navGroups, navItems, type NavItem } from "./nav-config";
 
+/** Unread messages across the viewer's conversations (Phase 10: real, kept live). */
 function useUnreadCount(): number {
-  const { persona } = useDemoSession();
-  if (persona === "new") return 0;
-  return demoConversations.reduce((total, conversation) => total + conversation.unreadCount, 0);
+  return useRealtime().unread;
 }
 
 function UnreadDot({ count, className }: { count: number; className?: string }) {
@@ -30,7 +28,7 @@ function UnreadDot({ count, className }: { count: number; className?: string }) 
         className,
       )}
     >
-      {count}
+      {count > 99 ? "99+" : count}
       <span className="sr-only"> unread</span>
     </span>
   );
@@ -114,7 +112,11 @@ export function SideNavigation() {
 
       <div className="border-t border-line p-2 lg:p-3">
         <SideAccount />
-        <Tooltip content="Messages are sample data" side="right" className="w-full lg:hidden">
+        <Tooltip
+          content="Room suggestions on Home are samples"
+          side="right"
+          className="w-full lg:hidden"
+        >
           <button
             type="button"
             onClick={() => setInfoOpen(true)}
@@ -133,7 +135,7 @@ export function SideNavigation() {
           <span>
             <span className="block text-label font-semibold text-warning-700">Design preview</span>
             <span className="block text-caption text-warning-700">
-              Messages are still samples. Learn more
+              Room suggestions on Home are samples. Learn more
             </span>
           </span>
         </button>

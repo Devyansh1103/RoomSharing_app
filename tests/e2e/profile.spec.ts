@@ -245,6 +245,12 @@ test.describe("profile editing", () => {
     await createProfileViaApi(page);
     await page.goto("/profile/edit");
     const input = page.locator('input[type="file"]');
+    // Choosing a file before React has attached its change handler would be silently ignored.
+    await expect
+      .poll(() =>
+        input.evaluate((el) => Object.keys(el).some((key) => key.startsWith("__reactProps"))),
+      )
+      .toBe(true);
 
     await input.setInputFiles({
       name: "a.jpg",

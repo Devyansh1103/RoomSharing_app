@@ -18,20 +18,21 @@ export function PreviewInfoModal({ open, onClose }: PreviewInfoModalProps) {
       open={open}
       onClose={onClose}
       title="About this preview"
-      description="Early access: discovery and matches are real; messages are still samples."
+      description="Early access: discovery, matches and messages are real; room suggestions on Home are samples."
       size="sm"
       footer={<Button onClick={onClose}>Done</Button>}
     >
       <div className="space-y-5 text-body-sm text-ink-muted">
         <ul className="list-disc space-y-1.5 pl-5">
           <li>
-            Your account, profile, listings, the people and rooms in Discover, your matches and your
-            room inquiries are real. When two people are both interested, it&apos;s a match. Nobody
-            is notified yet.
+            Your account, profile, listings, the people and rooms in Discover, your matches, your
+            room inquiries and your messages are real. When two people are both interested,
+            it&apos;s a match, and matches can message each other. There are no email or push
+            notifications yet.
           </li>
           <li>
-            Messages and the room previews on Home are fictional sample data; messages and settings
-            there are not saved or sent to anyone.
+            The room previews on Home are fictional sample data; actions there are not saved or sent
+            to anyone.
           </li>
           <li>
             Compatibility on your matches is calculated from what you each share. Numbers on sample
@@ -48,7 +49,7 @@ export function PreviewInfoModal({ open, onClose }: PreviewInfoModalProps) {
             {
               value: "returning",
               label: "A returning user",
-              description: "Sample messages and room suggestions.",
+              description: "Sample room suggestions on Home.",
             },
             {
               value: "new",

@@ -86,6 +86,7 @@ export class FixedWindowLimiter {
   }
 }
 
+const ONE_MINUTE = 60 * 1000;
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 const ONE_HOUR = 60 * 60 * 1000;
 
@@ -121,6 +122,17 @@ export const limiters = {
   inquiryActionsPerUser: new FixedWindowLimiter({ limit: 200, windowMs: ONE_HOUR }),
   /** Phase 9: reading sent and received inquiries. */
   inquiryReadsPerUser: new FixedWindowLimiter({ limit: 600, windowMs: ONE_HOUR }),
+  /** Phase 10: messages sent per user — a burst limit and an hourly one (stops scripted spam). */
+  messageSendsPerMinute: new FixedWindowLimiter({ limit: 30, windowMs: ONE_MINUTE }),
+  messageSendsPerHour: new FixedWindowLimiter({ limit: 500, windowMs: ONE_HOUR }),
+  /** Phase 10: opening conversations from a match. */
+  conversationStartsPerUser: new FixedWindowLimiter({ limit: 60, windowMs: ONE_HOUR }),
+  /** Phase 10: conversation list, detail and history reads. */
+  conversationReadsPerUser: new FixedWindowLimiter({ limit: 1200, windowMs: ONE_HOUR }),
+  /** Phase 10: read receipts and typing signals (cheap, but must not flood the other person). */
+  messagingSignalsPerUser: new FixedWindowLimiter({ limit: 120, windowMs: ONE_MINUTE }),
+  /** Phase 10: realtime stream connections opened per user (reconnect storms, scripted clients). */
+  realtimeConnectsPerUser: new FixedWindowLimiter({ limit: 60, windowMs: FIFTEEN_MINUTES }),
 };
 
 export function resetAllLimitersForTests() {
