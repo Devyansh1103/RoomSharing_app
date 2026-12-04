@@ -19,6 +19,8 @@ import {
   useListingCommands,
   type ListingCommand,
 } from "./listing-actions";
+import { ListingVerificationCard } from "@/features/verification/listing-verification-card";
+import type { ListingCheckView } from "@/lib/verification/types";
 import { PublicListingView } from "./public-listing-view";
 
 /** What each status means for the owner, in plain words. */
@@ -38,7 +40,14 @@ const NEXT_STEP: Record<OwnerListing["status"], string> = {
  * what members see. Private details (status history, review notes) are clearly separated
  * from the public preview.
  */
-export function ListingManagement({ initial }: { initial: OwnerListing }) {
+export function ListingManagement({
+  initial,
+  verification,
+}: {
+  initial: OwnerListing;
+  /** Phase 12: the listing review (owner's view); null if unavailable. */
+  verification?: ListingCheckView | null;
+}) {
   const router = useRouter();
   const [listing, setListing] = useState(initial);
   const commands = useListingCommands({
@@ -212,6 +221,14 @@ export function ListingManagement({ initial }: { initial: OwnerListing }) {
               ))}
             </div>
           </Card>
+
+          {verification && (
+            <ListingVerificationCard
+              // Fresh server data (after an edit or a refresh) replaces the card's state.
+              key={`${verification.status}:${verification.submittedAt}:${verification.reviewedAt}:${verification.blockedBy}`}
+              initial={verification}
+            />
+          )}
 
           <Card className="p-4 sm:p-5">
             <h2 className="text-subheading font-semibold text-ink">Private to you</h2>

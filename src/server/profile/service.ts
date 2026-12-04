@@ -2,6 +2,7 @@ import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import { PROMPT_KEYS, promptQuestion, type PromptKey } from "@/lib/profile/catalog";
 import { computeCompletion } from "@/lib/profile/completion";
+import { checkRowSelect, completedChecksWhere, personChecks } from "@/lib/verification/badges";
 import { buildPublicProfile, photoNotice, type PublicViewSource } from "@/lib/profile/public-view";
 import type {
   InterestOption,
@@ -25,7 +26,10 @@ import { log } from "@/server/logger";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Columns read for any profile response. Deliberately excludes the user relation. */
+/**
+ * Columns read for any profile response. From the user relation only completed verification
+ * checks are read (Phase 12, for badges); never the email, phone or any account field.
+ */
 export const profileSelect = {
   id: true,
   displayName: true,
@@ -47,6 +51,15 @@ export const profileSelect = {
   },
   lifestyle: { include: lifestyleInclude },
   housing: { include: housingInclude },
+  user: {
+    select: {
+      emailVerifiedAt: true,
+      verifications: {
+        where: { type: { in: ["PHONE", "IDENTITY"] }, ...completedChecksWhere },
+        select: checkRowSelect,
+      },
+    },
+  },
 } satisfies Prisma.ProfileSelect;
 
 export type ProfileRow = Prisma.ProfileGetPayload<{ select: typeof profileSelect }>;
@@ -152,6 +165,7 @@ export function toViewSource(row: ProfileRow): PublicViewSource {
     visibility: row.visibility,
     lifestyleTags: lifestyleTagsOf(row),
     housing: sharedHousingSummary(row.housing),
+    verification: personChecks(row.user),
   };
 }
 

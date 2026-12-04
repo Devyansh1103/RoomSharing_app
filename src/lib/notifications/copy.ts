@@ -6,7 +6,8 @@ import type { NotificationType } from "./types";
  *
  * In-app text may use a display name or a listing title, because only the signed-in recipient
  * sees it and the server has just checked they may (render.ts). It never includes message text,
- * an inquiry's introduction, a rejection reason, or any account detail.
+ * an inquiry's introduction, a rejection reason or reviewer note, a phone number, or any account
+ * or identity detail.
  */
 
 export interface CopyContext {
@@ -89,6 +90,51 @@ export function inAppCopy(
           ? `See what to change in ${quoted(listingTitle, "")} before you submit it again.`
           : "See what to change before you submit it again.",
       };
+    case "EMAIL_VERIFIED":
+      return {
+        title: "Your email address is confirmed",
+        body: "Members can now see that your email was confirmed. Your address stays private.",
+      };
+    case "PHONE_VERIFIED":
+      return {
+        title: "Your phone number is confirmed",
+        body: "Members can see that your phone was confirmed. Your number stays private.",
+      };
+    case "IDENTITY_VERIFIED":
+      return {
+        title: "Your identity check is complete",
+        body: "Your profile now shows “Identity verified” with the date.",
+      };
+    case "IDENTITY_NOT_VERIFIED":
+      return {
+        title: "Your identity check wasn't completed",
+        body: "Open your verification settings to see what you can do next.",
+      };
+    case "IDENTITY_EXPIRED":
+      return {
+        title: "Your identity check has expired",
+        body: "The badge has been removed. You can check again whenever you like.",
+      };
+    case "LISTING_VERIFICATION_SUBMITTED":
+      return {
+        title: `We received your review request for ${quoted(listingTitle, "your listing")}`,
+        body: "We'll let you know when it's been reviewed.",
+      };
+    case "LISTING_VERIFIED":
+      return {
+        title: `${listingTitle ? quoted(listingTitle, "") : "Your listing"} has been reviewed`,
+        body: "It now shows “Listing reviewed” with the date.",
+      };
+    case "LISTING_VERIFICATION_DECLINED":
+      return {
+        title: `The review of ${quoted(listingTitle, "your listing")} wasn't approved`,
+        body: "See the reviewer's note, then ask again when you're ready.",
+      };
+    case "LISTING_VERIFICATION_EXPIRED":
+      return {
+        title: `The review of ${quoted(listingTitle, "your listing")} has ended`,
+        body: "Ask for a new review whenever you're ready.",
+      };
   }
 }
 
@@ -121,11 +167,23 @@ export function destinationFor(type: NotificationType, target: NotificationTarge
       break;
     }
     case "LISTING_APPROVED":
-    case "LISTING_REJECTED": {
+    case "LISTING_REJECTED":
+    case "LISTING_VERIFICATION_SUBMITTED":
+    case "LISTING_VERIFIED":
+    case "LISTING_VERIFICATION_DECLINED":
+    case "LISTING_VERIFICATION_EXPIRED": {
       const listingId = id(target.listingId);
       path = listingId && `/listings/${listingId}`;
       break;
     }
+    case "EMAIL_VERIFIED":
+    case "PHONE_VERIFIED":
+    case "IDENTITY_VERIFIED":
+    case "IDENTITY_NOT_VERIFIED":
+    case "IDENTITY_EXPIRED":
+      // About the recipient's own account: no target, a fixed page.
+      path = "/settings/verification";
+      break;
     default: {
       const inquiryId = id(target.inquiryId);
       path = inquiryId && `/inquiries/${inquiryId}`;

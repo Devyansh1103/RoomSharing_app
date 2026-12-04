@@ -1,6 +1,6 @@
 import "server-only";
 import type { DeliveryStatus } from "@/generated/prisma/client";
-import { categoryOf, NOTIFICATION_CATALOG } from "@/lib/notifications/catalog";
+import { NOTIFICATION_CATALOG, topicEnabled } from "@/lib/notifications/catalog";
 import { getDb } from "@/server/db";
 import { getServerEnv } from "@/server/env";
 import { log } from "@/server/logger";
@@ -138,7 +138,7 @@ async function attempt(id: string, now: Date, deps: DeliveryDeps): Promise<Outco
           type: true,
           userId: true,
           readAt: true,
-          user: { select: { status: true, email: true } },
+          user: { select: { status: true, email: true, emailVerifiedAt: true } },
         },
       },
     },
@@ -148,10 +148,12 @@ async function attempt(id: string, now: Date, deps: DeliveryDeps): Promise<Outco
   if (n.readAt) return { status: "SKIPPED", code: "already-read" };
   if (n.user.status !== "ACTIVE") return { status: "SKIPPED", code: "account-inactive" };
   const prefs = await getPreferences(n.userId);
-  if (!prefs[categoryOf(n.type)]) return { status: "SKIPPED", code: "preference-off" };
+  if (!topicEnabled(prefs, n.type)) return { status: "SKIPPED", code: "preference-off" };
 
   if (delivery.channel === "EMAIL") {
     if (!prefs.email) return { status: "SKIPPED", code: "preference-off" };
+    // Phase 12: email goes only to a confirmed address (it may have changed since it was queued).
+    if (!n.user.emailVerifiedAt) return { status: "SKIPPED", code: "email-not-verified" };
     const transport = deps.email !== undefined ? deps.email : getEmailTransport();
     if (!transport) return { status: "SKIPPED", code: "email-not-configured" };
     const origin = getServerEnv().APP_ORIGIN ?? "http://localhost:3000";

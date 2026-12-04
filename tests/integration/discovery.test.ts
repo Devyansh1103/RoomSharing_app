@@ -346,8 +346,11 @@ describe("roommate discovery: who appears", () => {
         "occupationTitle",
         "photo",
         "prompts",
+        // Phase 12: completed checks only (none here).
+        "verification",
       ].sort(),
     );
+    expect(p.verification).toEqual([]);
     const text = JSON.stringify(page);
     expect(text).not.toContain(other.userId);
     expect(text).not.toContain("other@example.com");

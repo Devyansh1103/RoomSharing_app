@@ -13,10 +13,26 @@ export type NotificationType =
   | "INQUIRY_WITHDRAWN"
   | "INQUIRY_CLOSED"
   | "LISTING_APPROVED"
-  | "LISTING_REJECTED";
+  | "LISTING_REJECTED"
+  // Phase 12: verification
+  | "EMAIL_VERIFIED"
+  | "PHONE_VERIFIED"
+  | "IDENTITY_VERIFIED"
+  | "IDENTITY_NOT_VERIFIED"
+  | "IDENTITY_EXPIRED"
+  | "LISTING_VERIFICATION_SUBMITTED"
+  | "LISTING_VERIFIED"
+  | "LISTING_VERIFICATION_DECLINED"
+  | "LISTING_VERIFICATION_EXPIRED";
 
-/** What people turn on or off in Settings. Each type belongs to exactly one. */
-export type NotificationCategory = "matches" | "messages" | "inquiries" | "listings";
+/** What people turn on or off in Settings. */
+export type NotificationTopic = "matches" | "messages" | "inquiries" | "listings";
+
+/**
+ * Each type belongs to exactly one category: a topic, or "account" — notices about the person's
+ * own account and checks (Phase 12), which are always on (like a security notice).
+ */
+export type NotificationCategory = NotificationTopic | "account";
 
 /** A notification as its recipient sees it. Text and link are built on the server when read. */
 export interface NotificationItem {
@@ -60,6 +76,8 @@ export interface NotificationSettingsView {
   email: {
     /** An email provider is configured on this server. */
     available: boolean;
+    /** The account's email address is confirmed (Phase 12): needed to turn email on. */
+    verified: boolean;
   };
   push: {
     /** Web Push keys are configured on this server. */

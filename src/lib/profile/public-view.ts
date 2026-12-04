@@ -6,6 +6,7 @@ import {
   type PromptKey,
 } from "./catalog";
 import type { HousingSummary } from "@/lib/housing/types";
+import type { VerificationCheck } from "@/types/domain";
 import type { InterestOption, PhotoModeration, PublicPhoto, PublicProfile } from "./types";
 
 /**
@@ -27,6 +28,8 @@ export interface PublicViewSource {
   lifestyleTags?: string[];
   /** Housing fields marked "On my profile" (Phase 5). */
   housing?: HousingSummary | null;
+  /** Completed checks (Phase 12, built by personChecks). Absent in unsaved previews. */
+  verification?: VerificationCheck[];
 }
 
 /** Returns null when nobody else may see the profile (Hidden). */
@@ -59,6 +62,8 @@ export function buildPublicProfile(source: PublicViewSource): PublicProfile | nu
     housing:
       limited || !source.housing || source.housing.items.length === 0 ? null : source.housing,
     detailsRestricted: limited,
+    // Badges say only that a check is complete, so they show at every visibility (D153).
+    verification: source.verification ?? [],
   };
 }
 

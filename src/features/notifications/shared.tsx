@@ -1,6 +1,12 @@
 "use client";
 
-import { BedDouble, HeartHandshake, MessageCircle, MessageSquareText } from "lucide-react";
+import {
+  BedDouble,
+  HeartHandshake,
+  MessageCircle,
+  MessageSquareText,
+  ShieldCheck,
+} from "lucide-react";
 import { formatDate, formatTime } from "@/lib/format";
 import { todayInMarket } from "@/lib/housing/values";
 import type { NotificationCategory } from "@/lib/notifications/types";
@@ -11,6 +17,7 @@ export const CATEGORY_ICONS: Record<NotificationCategory, typeof HeartHandshake>
   messages: MessageCircle,
   inquiries: MessageSquareText,
   listings: BedDouble,
+  account: ShieldCheck,
 };
 
 /** "Just now", "5 min ago", "3 h ago", "Yesterday, 14:05", "3 Dec". */

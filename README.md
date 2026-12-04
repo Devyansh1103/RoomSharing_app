@@ -16,6 +16,7 @@ A mobile-first platform for finding compatible roommates and shared accommodatio
 - Listing inquiries (Phase 9): on an active room, **Ask about this room** sends the provider an inquiry with an optional short introduction (no contact details). Senders follow it under **Inquiries → Sent** and can withdraw it; providers see the sender's public profile under **Inquiries → Received** and can accept, decline or close it. Accepting is not a booking, reservation, lease, payment or roommate match, and it starts no conversation.
 - Messaging (Phase 10): matched members chat in **Messages**. Open a match and press **Message** to start. New messages, read receipts ("Seen") and "typing…" arrive live over a Server-Sent Events stream. Unread counts show in the navigation. After an unmatch, the conversation becomes read-only for both people. Only a mutual match can message: likes, saved rooms and inquiries never open a conversation.
 - Notifications (Phase 11): new matches, messages (grouped per conversation), room inquiries and their answers, and listing approval or rejection appear in **Notifications** (a bell with an unread count; live updates and a short pop-up). Choose topics in **Settings → Notifications**. **Browser push** works when VAPID keys are configured and you press "Turn on" in Settings. **Email** copies need an email provider, and none is integrated yet: without one the setting shows "not available" (a development mode writes emails to files instead). Email and push are generic and never include names or message text.
+- Verification (Phase 12): **Settings → Verification** has four separate checks, each with its own status. **Email**: a confirmation link (needs an email provider; email notifications can only be turned on after it). **Phone**: a 6-digit code by text message (needs an SMS provider; none is integrated, so it shows "not available"). **Identity**: through an identity verification provider that keeps the documents; **no provider is configured or approved**, so it shows "not available yet" and nothing is collected. **Listing review**: an owner asks for a review of a live listing, and a team member with the reviewer role checks the listing's details. Members see only completed checks, named separately ("Email verified", "Phone verified", "Identity verified", "Listing reviewed"). No documents or Aadhaar data are collected.
 - Every app page and API endpoint is protected on the server.
 - The room previews on the landing and home pages are still fictional sample data from Phase 1.
 
@@ -67,8 +68,12 @@ A mobile-first platform for finding compatible roommates and shared accommodatio
   - [completion report](docs/phase-11/completion-report.md) (includes the architecture, provider setup, test results, a manual test walkthrough and Phase 12 readiness)
   - [API, realtime events and service worker](docs/phase-11/api.md)
   - [database](docs/phase-11/database.md) (with the outbox, retention notes and rollback)
+- Phase 12:
+  - [completion report](docs/phase-12/completion-report.md) (includes the architecture, status transitions, consent, provider and legal dependencies, test results, a manual test walkthrough and Phase 13 readiness)
+  - [API and webhook](docs/phase-12/api.md)
+  - [database](docs/phase-12/database.md) (with retention notes and rollback)
 - [Phase 1 report](docs/phase-1-report.md) and [design system](docs/design-system.md).
-- [Decision log](docs/decision-log.md): proposed decisions awaiting confirmation (D1–D143).
+- [Decision log](docs/decision-log.md): proposed decisions awaiting confirmation (D1–D155).
 
 ## Getting started
 
@@ -94,6 +99,8 @@ See [`.env.example`](.env.example). They are validated at start-up, and a missin
 | `EMAIL_FROM`, `DEV_MAIL_DIR`                             | no                      | Sender shown on emails; folder for `dev` emails (default `.data/dev-mail`)                                                   |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | all three or none       | Browser push. Generate with `node scripts/generate-vapid-keys.mjs mailto:you@example.com`. The private key is a secret       |
 | `NOTIFICATION_WORKER`                                    | no (default `on`)       | `off` stops this instance sending queued email and push copies                                                               |
+| `SMS_TRANSPORT`, `DEV_SMS_DIR`                           | no (default `none`)     | `none`: no phone verification. `dev`: write codes as JSON files to `DEV_SMS_DIR` (development only). No real provider yet    |
+| `VERIFICATION_SECRET`                                    | production, if SMS set  | HMAC key for stored phone codes (≥ 32 characters). A secret. Random per process outside production if unset                  |
 
 Never commit `.env`. It is git-ignored.
 
@@ -117,6 +124,7 @@ Never commit `.env`. It is git-ignored.
 | `node scripts/generate-listing-sql.mts --sql\|--dict`                   | Regenerate listing CHECK constraints or the data dictionary from the catalog                                                                                           |
 | `node scripts/dev-moderate-listing.mjs <id> approve\|reject ["reason"]` | **Development only:** approve or reject a pending listing (no moderation UI until the admin phase). Refuses production and non-local databases                         |
 | `node scripts/generate-vapid-keys.mjs [mailto:…\|https://…]`            | Print a new VAPID key pair for browser push (stdout only; nothing is written)                                                                                          |
+| `node scripts/dev-grant-role.mjs <email> grant\|revoke`                 | **Development only:** give or remove the `VERIFICATION_REVIEWER` role (no admin console yet). Refuses production and non-local databases                               |
 | `npm run test:e2e`                                                      | Playwright on the installed Microsoft Edge against the production build. Run `npm run build` first. Uses its own fresh database on port 54330 and the app on port 3100 |
 
 ## Project layout

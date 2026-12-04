@@ -96,6 +96,8 @@ export function listingCardFromPublic(listing: PublicListing): ListingCardData {
         ? `${listing.card.bedrooms} ${listing.card.bedrooms === 1 ? "bedroom" : "bedrooms"}`
         : null,
     amenities: listing.amenities,
+    // Phase 12: a completed listing review ("Listing reviewed" and when).
+    ...(listing.verification.length > 0 && { verification: listing.verification }),
     provider: {
       displayName: listing.provider.displayName,
       roleLabel: listing.provider.roleLabel,

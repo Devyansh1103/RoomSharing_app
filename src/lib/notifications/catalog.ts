@@ -1,11 +1,16 @@
-import type { NotificationCategory, NotificationPreferencesView, NotificationType } from "./types";
+import type {
+  NotificationCategory,
+  NotificationPreferencesView,
+  NotificationTopic,
+  NotificationType,
+} from "./types";
 
 /**
  * The single list of notifications (Phase 11). Pure data: the server uses it to decide who hears
  * about what and on which channel; the UI uses it for icons and settings.
  *
- * Only events that exist in the product are here. Account, security and verification events
- * belong to the phases that build those features: add them here (and to the database enum) then.
+ * Only events that exist in the product are here. Phase 12 added verification: account notices
+ * (category "account", always on) and listing review results (category "listings").
  */
 
 export interface NotificationTypeSpec {
@@ -125,15 +130,115 @@ export const NOTIFICATION_CATALOG: Record<NotificationType, NotificationTypeSpec
       body: "See what to change before you submit it again.",
     },
   },
+  // Phase 12. The person just did it themselves, so it's kept in their history, already read.
+  EMAIL_VERIFIED: {
+    category: "account",
+    email: false,
+    push: false,
+    emailDelayMs: 0,
+    pushDelayMs: 0,
+    generic: { title: "Your email address is confirmed", body: "Thanks for confirming it." },
+  },
+  PHONE_VERIFIED: {
+    category: "account",
+    email: false,
+    push: false,
+    emailDelayMs: 0,
+    pushDelayMs: 0,
+    generic: { title: "Your phone number is confirmed", body: "It stays private to you." },
+  },
+  IDENTITY_VERIFIED: {
+    category: "account",
+    email: true,
+    push: true,
+    emailDelayMs: 0,
+    pushDelayMs: 0,
+    generic: {
+      title: "Your identity check is complete",
+      body: "Your profile now shows that your identity was verified.",
+    },
+  },
+  IDENTITY_NOT_VERIFIED: {
+    category: "account",
+    email: true,
+    push: false,
+    emailDelayMs: 0,
+    pushDelayMs: 0,
+    generic: {
+      title: "Your identity check wasn't completed",
+      body: "Open your verification settings to see what you can do next.",
+    },
+  },
+  IDENTITY_EXPIRED: {
+    category: "account",
+    email: true,
+    push: false,
+    emailDelayMs: 0,
+    pushDelayMs: 0,
+    generic: {
+      title: "Your identity check has expired",
+      body: "You can check again whenever you like.",
+    },
+  },
+  LISTING_VERIFICATION_SUBMITTED: {
+    category: "listings",
+    email: false,
+    push: false,
+    emailDelayMs: 0,
+    pushDelayMs: 0,
+    generic: {
+      title: "We received your listing review request",
+      body: "We'll let you know when it's been reviewed.",
+    },
+  },
+  LISTING_VERIFIED: {
+    category: "listings",
+    email: true,
+    push: true,
+    emailDelayMs: 0,
+    pushDelayMs: 0,
+    generic: {
+      title: "Your listing has been reviewed",
+      body: "It now shows that it was reviewed.",
+    },
+  },
+  LISTING_VERIFICATION_DECLINED: {
+    category: "listings",
+    email: true,
+    push: false,
+    emailDelayMs: 0,
+    pushDelayMs: 0,
+    generic: {
+      title: "Your listing review wasn't approved",
+      body: "See the reviewer's note, then ask again when you're ready.",
+    },
+  },
+  LISTING_VERIFICATION_EXPIRED: {
+    category: "listings",
+    email: true,
+    push: false,
+    emailDelayMs: 0,
+    pushDelayMs: 0,
+    generic: {
+      title: "Your listing review has ended",
+      body: "Ask for a new review whenever you're ready.",
+    },
+  },
 };
 
 export const NOTIFICATION_TYPES = Object.keys(NOTIFICATION_CATALOG) as NotificationType[];
 
 export const categoryOf = (type: NotificationType) => NOTIFICATION_CATALOG[type].category;
 
+/** Whether the person hears about this type at all: its topic is on ("account" always is). */
+export function topicEnabled(prefs: NotificationPreferencesView, type: NotificationType): boolean {
+  const category = categoryOf(type);
+  return category === "account" ? true : prefs[category];
+}
+
 /** Settings rows, in display order. */
 export const NOTIFICATION_CATEGORIES: {
-  key: NotificationCategory;
+  key: NotificationTopic;
   label: string;
   description: string;
 }[] = [
@@ -155,14 +260,14 @@ export const NOTIFICATION_CATEGORIES: {
   {
     key: "listings",
     label: "Listing status",
-    description: "When a listing is approved or needs changes.",
+    description: "When a listing is approved or needs changes, and listing review results.",
   },
 ];
 
 /**
  * Defaults for anyone who hasn't changed a setting (no row stored): every topic on in the app,
- * email off. Email is opt-in because addresses aren't verified yet (Phase 12); push is per browser
- * and only ever on after the person turns it on there.
+ * email off. Email is opt-in, and only once the address is confirmed (Phase 12); push is per
+ * browser and only ever on after the person turns it on there.
  */
 export const DEFAULT_PREFERENCES: NotificationPreferencesView = {
   matches: true,

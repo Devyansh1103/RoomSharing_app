@@ -396,10 +396,13 @@ describe("public profile and privacy", () => {
         "occupationTitle",
         "photo",
         "prompts",
+        // Phase 12: completed checks only (none here).
+        "verification",
       ].sort(),
     );
     expect(profile).toMatchObject({
       bio: BASE.bio,
+      verification: [],
       occupationTitle: "M.Des student",
       detailsRestricted: false,
     });

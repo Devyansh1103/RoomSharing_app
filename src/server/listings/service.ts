@@ -27,8 +27,11 @@ import {
   withListingType,
 } from "@/lib/listings/values";
 import { getDb } from "@/server/db";
+import { checkRowSelect, completedChecksWhere, listingChecks } from "@/lib/verification/badges";
 import { localityKey } from "@/server/housing/service";
 import { log } from "@/server/logger";
+import { announceNotifications, type CreatedNotification } from "@/server/notifications/service";
+import { endListingReviewOnEdit } from "@/server/verification/property";
 
 /**
  * Listings (Phase 6). Every owner operation takes the userId from the validated session and
@@ -46,6 +49,11 @@ export const listingInclude = {
       status: true,
       profile: { select: { id: true, displayName: true, visibility: true } },
     },
+  },
+  // Phase 12: a completed listing review, for the "Listing reviewed" badge.
+  verifications: {
+    where: { type: "PROPERTY", ...completedChecksWhere },
+    select: checkRowSelect,
   },
 } satisfies Prisma.ListingInclude;
 
@@ -147,6 +155,7 @@ export function toPublic(row: ListingRow): PublicListing | null {
       })),
     provider: providerOf(row),
     availabilityConfirmedOn: toIsoDate(row.availabilityConfirmedAt),
+    verification: listingChecks(row.verifications),
   });
 }
 
@@ -458,6 +467,7 @@ export async function updateListing(
   const now = new Date();
   const nextStatus: ListingStatus =
     row.status === "REJECTED" ? "DRAFT" : live ? "PENDING_REVIEW" : row.status;
+  let reviewEnded: CreatedNotification[] = [];
   const applied = await db.$transaction(async (tx) => {
     // Compare-and-swap on version AND status: a stale tab can't overwrite newer details, and
     // a status change in between (e.g. moderation) is never silently undone.
@@ -486,8 +496,11 @@ export async function updateListing(
         },
       });
     }
+    // Phase 12: a listing review was of the version just replaced, so it ends.
+    if (live) reviewEnded = await endListingReviewOnEdit(tx, listingId, now);
     return true;
   });
+  await announceNotifications(reviewEnded);
 
   const fresh = toOwner(await reload(listingId));
   if (!applied) return { ok: false, error: { code: "conflict", current: fresh } };

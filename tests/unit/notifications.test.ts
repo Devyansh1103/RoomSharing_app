@@ -33,7 +33,8 @@ describe("notification catalog", () => {
   it("gives every type a category and generic copy with no placeholders", () => {
     for (const type of NOTIFICATION_TYPES) {
       const spec = NOTIFICATION_CATALOG[type];
-      expect(NOTIFICATION_CATEGORIES.map((c) => c.key)).toContain(spec.category);
+      // A settings topic, or "account" (Phase 12: always on, so no switch).
+      expect([...NOTIFICATION_CATEGORIES.map((c) => c.key), "account"]).toContain(spec.category);
       expect(spec.generic.title.length).toBeGreaterThan(5);
       expect(`${spec.generic.title} ${spec.generic.body}`).not.toMatch(/[{}$]/);
     }

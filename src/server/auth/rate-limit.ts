@@ -139,6 +139,24 @@ export const limiters = {
   notificationWritesPerUser: new FixedWindowLimiter({ limit: 300, windowMs: ONE_HOUR }),
   /** Phase 11: registering or removing push browsers. */
   pushSubscriptionChangesPerUser: new FixedWindowLimiter({ limit: 30, windowMs: ONE_HOUR }),
+  /** Phase 12: verification status reads (the verification page and listing cards). */
+  verificationReadsPerUser: new FixedWindowLimiter({ limit: 600, windowMs: ONE_HOUR }),
+  /** Phase 12: verification emails requested per user (each one is a real email). */
+  emailVerificationRequestsPerUser: new FixedWindowLimiter({ limit: 5, windowMs: ONE_HOUR }),
+  /** Phase 12: confirming email links per client IP (links are unguessable; this slows probing). */
+  emailVerificationConfirmsPerIp: new FixedWindowLimiter({ limit: 30, windowMs: FIFTEEN_MINUTES }),
+  /** Phase 12: phone codes requested per user (each one is a real SMS; also a daily cap per number). */
+  phoneCodeRequestsPerUser: new FixedWindowLimiter({ limit: 5, windowMs: ONE_HOUR }),
+  /** Phase 12: phone code guesses per user, across codes (each code also allows only 5). */
+  phoneCodeChecksPerUser: new FixedWindowLimiter({ limit: 20, windowMs: ONE_HOUR }),
+  /** Phase 12: identity checks started or cancelled per user. */
+  identityActionsPerUser: new FixedWindowLimiter({ limit: 10, windowMs: 24 * ONE_HOUR }),
+  /** Phase 12: listing review requests and cancellations per user. */
+  listingVerificationActionsPerUser: new FixedWindowLimiter({ limit: 20, windowMs: ONE_HOUR }),
+  /** Phase 12: reviewer queue reads and decisions per reviewer. */
+  reviewerActionsPerUser: new FixedWindowLimiter({ limit: 300, windowMs: ONE_HOUR }),
+  /** Phase 12: provider webhooks per client IP (signatures are checked first; this caps floods). */
+  verificationWebhooksPerIp: new FixedWindowLimiter({ limit: 600, windowMs: ONE_MINUTE }),
 };
 
 export function resetAllLimitersForTests() {

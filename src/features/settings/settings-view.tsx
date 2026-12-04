@@ -6,6 +6,7 @@ import { DemoNotice, LaterPhaseButton } from "@/components/feedback/preview-noti
 import { EmptyState } from "@/components/feedback/states";
 import { PageContainer, PageHeader } from "@/components/layout/page";
 import { Badge } from "@/components/ui/badge";
+import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Divider } from "@/components/ui/divider";
 import { Field } from "@/components/ui/field";
@@ -41,7 +42,12 @@ function AccountDetails() {
         )}
       </span>,
     ],
-    ["Phone number", "Not added yet"],
+    [
+      "Verification",
+      <ButtonLink key="verification" href="/settings/verification" variant="ghost" size="sm">
+        Email, phone, identity and listing checks
+      </ButtonLink>,
+    ],
     ["Password", "Set"],
     ["Member since", formatDate(user.createdAt.slice(0, 10), true)],
   ];
@@ -129,9 +135,9 @@ export function SettingsView({
           >
             <AccountDetails />
             <div className="flex flex-wrap gap-2">
-              <LaterPhaseButton feature="Phone number and OTP" variant="secondary" size="sm">
-                Add phone number
-              </LaterPhaseButton>
+              <ButtonLink href="/settings/verification" variant="secondary" size="sm">
+                Verification
+              </ButtonLink>
               <LaterPhaseButton feature="Password change and reset" variant="secondary" size="sm">
                 Change password
               </LaterPhaseButton>

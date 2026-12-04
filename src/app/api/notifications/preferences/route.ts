@@ -6,6 +6,7 @@ import { checkSameOrigin, readJsonBody } from "@/server/http/request";
 import { jsonOk } from "@/server/http/responses";
 import { validationError } from "@/server/messaging/http";
 import {
+  emailNotVerified,
   emailUnavailable,
   limitNotificationReads,
   limitNotificationWrites,
@@ -29,7 +30,8 @@ export const GET = apiRoute("notifications.preferences.get", async (request: Nex
 /**
  * PATCH /api/notifications/preferences { matches?, messages?, inquiries?, listings?, email? } —
  * changes only what's sent (at least one). 409 EMAIL_UNAVAILABLE when turning email on while no
- * email provider is configured. Returns the full settings.
+ * email provider is configured; 409 EMAIL_NOT_VERIFIED before the address is confirmed (Phase 12).
+ * Returns the full settings.
  */
 export const PATCH = apiRoute("notifications.preferences.update", async (request: NextRequest) => {
   const blocked = checkSameOrigin(request);
@@ -45,6 +47,8 @@ export const PATCH = apiRoute("notifications.preferences.update", async (request
   const limited = limitNotificationWrites(auth);
   if (limited) return limited;
   const result = await updatePreferences(auth.user.id, parsed.data);
-  if (!result.ok) return emailUnavailable();
+  if (!result.ok) {
+    return result.code === "email-not-verified" ? emailNotVerified() : emailUnavailable();
+  }
   return auth.finalize(jsonOk(await getNotificationSettings(auth.user.id)));
 });

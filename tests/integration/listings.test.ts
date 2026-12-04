@@ -730,8 +730,11 @@ describe("public view and privacy", () => {
         "availabilityConfirmedOn",
         // Phase 7: a summary for discovery cards, built from the facts above.
         "card",
+        // Phase 12: completed listing review only (none here).
+        "verification",
       ].sort(),
     );
+    expect(listing.verification).toEqual([]);
     expect(Object.keys(listing.card as object).sort()).toEqual(
       ["availableLabel", "bedrooms", "depositMinor", "furnishingLabel"].sort(),
     );

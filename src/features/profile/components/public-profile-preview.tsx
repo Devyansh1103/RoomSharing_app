@@ -19,6 +19,8 @@ export function toCardData(profile: PublicProfile): RoommateCardData {
     portraitTone: parseInt(profile.id.slice(0, 2), 16) || 0,
     photoUrl: profile.photo?.url ?? null,
     lifestyleTags: profile.lifestyleTags,
+    // Phase 12: completed checks only (each named, with its date where it has one).
+    ...(profile.verification.length > 0 && { verification: profile.verification }),
     ...housingCardData(profile),
   };
 }

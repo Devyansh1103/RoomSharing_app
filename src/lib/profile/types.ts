@@ -1,4 +1,5 @@
 import type { HousingSummary } from "@/lib/housing/types";
+import type { VerificationCheck } from "@/types/domain";
 import type {
   InterestCategoryValue,
   OccupationCategoryValue,
@@ -99,6 +100,8 @@ export interface PublicProfile {
   housing: HousingSummary | null;
   /** True when the owner shares only the basics (Limited). */
   detailsRestricted: boolean;
+  /** Completed checks only (Phase 12): which check, and for identity when. Nothing else. */
+  verification: VerificationCheck[];
 }
 
 export interface ProfilePreview {

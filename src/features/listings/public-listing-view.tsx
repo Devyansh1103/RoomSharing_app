@@ -1,6 +1,6 @@
 import { CalendarCheck, Info, MapPin } from "lucide-react";
 import type { ReactNode } from "react";
-import { InterestTag } from "@/components/product/details";
+import { InterestTag, VerificationExplainer } from "@/components/product/details";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/lib/format";
 import { formatAmount } from "@/lib/listings/values";
@@ -96,6 +96,12 @@ export function PublicListingView({
       )}
 
       <FactSection title="House rules" facts={listing.rules} as={Sub} />
+
+      {listing.verification.length > 0 && (
+        <Section title="Checks" as={Sub}>
+          <VerificationExplainer checks={listing.verification} />
+        </Section>
+      )}
 
       <Section title="Listed by" as={Sub}>
         <p className="text-body-sm text-ink">

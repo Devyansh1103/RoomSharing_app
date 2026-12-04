@@ -1,5 +1,6 @@
-// Prisma schema. Phases 2–11: accounts, profiles, lifestyle and housing preferences, listings,
-// discovery actions, saved listings and roommate matches.
+// Prisma schema. Phases 2–12: accounts, profiles, lifestyle and housing preferences, listings,
+// discovery actions, saved listings, roommate matches, inquiries, messaging, notifications and
+// verification.
 // Phase 3 adds the user profile (public-facing, separate from private account data),
 // interests, profile photos and the media store. Lifestyle, housing, listing and
 // matching models belong to later phases (TRD §5) and must arrive in their own migrations.
@@ -70,6 +71,16 @@ model User {
   notifications           Notification[]
   notificationPreferences NotificationPreferences?
   pushSubscriptions       PushSubscription[]
+
+  /// Phase 12: verification. Email ownership is `emailVerifiedAt` above (tokens below); phone,
+  /// identity and listing checks are rows in `verifications`. Never part of a public profile.
+  emailVerificationTokens EmailVerificationToken[]
+  verifications           Verification[]           @relation("VerificationSubject")
+  verificationsReviewed   Verification[]           @relation("VerificationReviewer")
+  verificationConsents    VerificationConsent[]
+  verificationAuditEvents VerificationAuditEvent[]
+  phoneOtpChallenges      PhoneOtpChallenge[]
+  roles                   UserRoleGrant[]
 
   @@map("users")
 }
@@ -512,14 +523,17 @@ model Listing {
   createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  amenities     ListingAmenity[]
-  rules         ListingRule[]
-  photos        ListingPhoto[]
-  statusChanges ListingStatusChange[]
-  savedBy       SavedListing[]
-  inquiries     ListingInquiry[]
+  amenities            ListingAmenity[]
+  rules                ListingRule[]
+  photos               ListingPhoto[]
+  statusChanges        ListingStatusChange[]
+  savedBy              SavedListing[]
+  inquiries            ListingInquiry[]
   /// Phase 11: notifications about this listing (approved, needs changes).
-  notifications Notification[]
+  notifications        Notification[]
+  /// Phase 12: the listing review (a separate, optional check; never proof of ownership).
+  verifications        Verification[]
+  verificationConsents VerificationConsent[]
 
   @@index([ownerUserId, status])
   @@index([status, region, city])
@@ -647,20 +661,20 @@ enum MatchStatus {
 /// out matching yourself), so the same two people can never have two rows. Created only by
 /// the server, inside the like transaction, when both people like each other.
 model Match {
-  id                String        @id @default(uuid()) @db.Uuid
-  userLowId         String        @map("user_low_id") @db.Uuid
-  userLow           User          @relation("MatchLow", fields: [userLowId], references: [id], onDelete: Cascade)
-  userHighId        String        @map("user_high_id") @db.Uuid
-  userHigh          User          @relation("MatchHigh", fields: [userHighId], references: [id], onDelete: Cascade)
-  status            MatchStatus   @default(ACTIVE)
+  id                String         @id @default(uuid()) @db.Uuid
+  userLowId         String         @map("user_low_id") @db.Uuid
+  userLow           User           @relation("MatchLow", fields: [userLowId], references: [id], onDelete: Cascade)
+  userHighId        String         @map("user_high_id") @db.Uuid
+  userHigh          User           @relation("MatchHigh", fields: [userHighId], references: [id], onDelete: Cascade)
+  status            MatchStatus    @default(ACTIVE)
   /// When the pair first matched.
-  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   /// When the current (or last) active period began; equals createdAt unless re-matched.
-  matchedAt         DateTime      @default(now()) @map("matched_at") @db.Timestamptz(3)
-  unmatchedAt       DateTime?     @map("unmatched_at") @db.Timestamptz(3)
-  unmatchedByUserId String?       @map("unmatched_by_user_id") @db.Uuid
-  unmatchedBy       User?         @relation("MatchUnmatchedBy", fields: [unmatchedByUserId], references: [id], onDelete: SetNull)
-  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  matchedAt         DateTime       @default(now()) @map("matched_at") @db.Timestamptz(3)
+  unmatchedAt       DateTime?      @map("unmatched_at") @db.Timestamptz(3)
+  unmatchedByUserId String?        @map("unmatched_by_user_id") @db.Uuid
+  unmatchedBy       User?          @relation("MatchUnmatchedBy", fields: [unmatchedByUserId], references: [id], onDelete: SetNull)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   /// Phase 10: the pair's private conversation, created when one of them first opens chat.
   conversation      Conversation?
   /// Phase 11: "you have a new match" notifications for this match.
@@ -699,22 +713,22 @@ enum InquiryStatus {
 /// - CHECKs tying each status to its timestamps, and the message length;
 /// - a trigger rejecting an inquiry from the listing's own owner.
 model ListingInquiry {
-  id              String        @id @default(uuid()) @db.Uuid
-  listingId       String        @map("listing_id") @db.Uuid
-  listing         Listing       @relation(fields: [listingId], references: [id], onDelete: Cascade)
-  requesterUserId String        @map("requester_user_id") @db.Uuid
-  requester       User          @relation(fields: [requesterUserId], references: [id], onDelete: Cascade)
-  status          InquiryStatus @default(PENDING)
+  id              String         @id @default(uuid()) @db.Uuid
+  listingId       String         @map("listing_id") @db.Uuid
+  listing         Listing        @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  requesterUserId String         @map("requester_user_id") @db.Uuid
+  requester       User           @relation(fields: [requesterUserId], references: [id], onDelete: Cascade)
+  status          InquiryStatus  @default(PENDING)
   /// Optional short introduction, checked against the content rules (no contact details).
-  message         String?       @db.VarChar(500)
-  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  message         String?        @db.VarChar(500)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   /// When the provider first opened it (or marked it viewed).
-  viewedAt        DateTime?     @map("viewed_at") @db.Timestamptz(3)
+  viewedAt        DateTime?      @map("viewed_at") @db.Timestamptz(3)
   /// When the provider accepted or declined it.
-  respondedAt     DateTime?     @map("responded_at") @db.Timestamptz(3)
-  withdrawnAt     DateTime?     @map("withdrawn_at") @db.Timestamptz(3)
-  closedAt        DateTime?     @map("closed_at") @db.Timestamptz(3)
-  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  respondedAt     DateTime?      @map("responded_at") @db.Timestamptz(3)
+  withdrawnAt     DateTime?      @map("withdrawn_at") @db.Timestamptz(3)
+  closedAt        DateTime?      @map("closed_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   /// Phase 11: notifications about this inquiry, to its sender or the listing's owner.
   notifications   Notification[]
 
@@ -798,6 +812,16 @@ enum NotificationType {
   INQUIRY_CLOSED
   LISTING_APPROVED
   LISTING_REJECTED
+  /// Phase 12: verification. The account ones point at nothing (they are about the recipient).
+  EMAIL_VERIFIED
+  PHONE_VERIFIED
+  IDENTITY_VERIFIED
+  IDENTITY_NOT_VERIFIED
+  IDENTITY_EXPIRED
+  LISTING_VERIFICATION_SUBMITTED
+  LISTING_VERIFIED
+  LISTING_VERIFICATION_DECLINED
+  LISTING_VERIFICATION_EXPIRED
 }
 
 /// External channels. In-app is the notification row itself, so it has no delivery row.
@@ -823,26 +847,26 @@ enum DeliveryStatus {
 /// match, conversation, inquiry or listing deletes its notifications (cascade).
 /// A CHECK (migration SQL) requires the target column that matches `type`.
 model Notification {
-  id             String           @id @default(uuid()) @db.Uuid
-  userId         String           @map("user_id") @db.Uuid
-  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id             String                 @id @default(uuid()) @db.Uuid
+  userId         String                 @map("user_id") @db.Uuid
+  user           User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   type           NotificationType
-  matchId        String?          @map("match_id") @db.Uuid
-  match          Match?           @relation(fields: [matchId], references: [id], onDelete: Cascade)
-  conversationId String?          @map("conversation_id") @db.Uuid
-  conversation   Conversation?    @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  inquiryId      String?          @map("inquiry_id") @db.Uuid
-  inquiry        ListingInquiry?  @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
-  listingId      String?          @map("listing_id") @db.Uuid
-  listing        Listing?         @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  matchId        String?                @map("match_id") @db.Uuid
+  match          Match?                 @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  conversationId String?                @map("conversation_id") @db.Uuid
+  conversation   Conversation?          @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  inquiryId      String?                @map("inquiry_id") @db.Uuid
+  inquiry        ListingInquiry?        @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  listingId      String?                @map("listing_id") @db.Uuid
+  listing        Listing?               @relation(fields: [listingId], references: [id], onDelete: Cascade)
   /// Idempotency: the same event can't notify the same person twice (unique per user).
-  dedupeKey      String           @map("dedupe_key") @db.VarChar(120)
+  dedupeKey      String                 @map("dedupe_key") @db.VarChar(120)
   /// NEW_MESSAGE only: how many messages it stands for (one unread notification per conversation).
-  itemCount      Int              @default(1) @map("item_count")
-  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  itemCount      Int                    @default(1) @map("item_count")
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
   /// When the latest event it stands for happened; orders the list.
-  eventAt        DateTime         @default(now()) @map("event_at") @db.Timestamptz(3)
-  readAt         DateTime?        @map("read_at") @db.Timestamptz(3)
+  eventAt        DateTime               @default(now()) @map("event_at") @db.Timestamptz(3)
+  readAt         DateTime?              @map("read_at") @db.Timestamptz(3)
   deliveries     NotificationDelivery[]
 
   @@unique([userId, dedupeKey])
@@ -920,4 +944,172 @@ model NotificationDelivery {
   @@unique([notificationId, channel])
   @@index([status, nextAttemptAt])
   @@map("notification_deliveries")
+}
+
+/**
+ * ───────────────────────────── Phase 12: verification ─────────────────────────────
+ */
+
+/// The checks kept in `verifications`. Email ownership is `users.email_verified_at`.
+enum VerificationType {
+  PHONE
+  IDENTITY
+  PROPERTY
+}
+
+/// One status per check. Allowed transitions, and who may make them, are in
+/// src/lib/verification/states.ts. Only a provider, a reviewer or the system (a correct
+/// one-time code) can make a check VERIFIED; the person it is about never can.
+enum VerificationStatus {
+  NOT_STARTED
+  PENDING
+  IN_REVIEW
+  VERIFIED
+  REJECTED
+  EXPIRED
+  CANCELLED
+  FAILED
+}
+
+enum VerificationActor {
+  USER
+  REVIEWER
+  PROVIDER
+  SYSTEM
+}
+
+/// Staff roles. Granted outside the app (there is no admin UI until Phase 15).
+enum UserRole {
+  VERIFICATION_REVIEWER
+}
+
+/// Email ownership links. Only SHA-256(token) is stored; the token itself is only in the email.
+/// Single use (deleted when used) and short-lived; a new request replaces older links.
+model EmailVerificationToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique @map("token_hash") @db.Char(64)
+  /// The address the link was sent to: confirming only counts if it is still the account's.
+  email     String   @db.VarChar(254)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+  @@map("email_verification_tokens")
+}
+
+/// One row per check per subject: (user, PHONE), (user, IDENTITY) or (listing, PROPERTY),
+/// updated in place; the history is in verification_audit_events.
+model Verification {
+  id                String             @id @default(uuid()) @db.Uuid
+  type              VerificationType
+  /// The person the check is about (PROPERTY: the listing's owner).
+  userId            String             @map("user_id") @db.Uuid
+  user              User               @relation("VerificationSubject", fields: [userId], references: [id], onDelete: Cascade)
+  listingId         String?            @map("listing_id") @db.Uuid
+  listing           Listing?           @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  status            VerificationStatus @default(NOT_STARTED)
+  /// Identity: the provider's name and its session/check id. Nothing else from the provider.
+  provider          String?            @db.VarChar(40)
+  providerReference String?            @map("provider_reference") @db.VarChar(200)
+  /// PHONE only: the confirmed number (E.164). Private: never in any other member's view.
+  phoneE164         String?            @map("phone_e164") @db.VarChar(16)
+  submittedAt       DateTime?          @map("submitted_at") @db.Timestamptz(3)
+  reviewedAt        DateTime?          @map("reviewed_at") @db.Timestamptz(3)
+  verifiedAt        DateTime?          @map("verified_at") @db.Timestamptz(3)
+  expiresAt         DateTime?          @map("expires_at") @db.Timestamptz(3)
+  reviewedByUserId  String?            @map("reviewed_by_user_id") @db.Uuid
+  reviewedBy        User?              @relation("VerificationReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  /// PROPERTY: the reviewer's note when declining. Shown to the owner only; never public.
+  decisionNote      String?            @map("decision_note") @db.VarChar(500)
+  /// A short code ("provider-unavailable", "too-many-attempts"), never provider text.
+  failureCode       String?            @map("failure_code") @db.VarChar(40)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  auditEvents VerificationAuditEvent[]
+
+  /// The reviewer queue.
+  @@index([type, status, submittedAt])
+  @@index([listingId])
+  @@index([reviewedByUserId])
+  @@map("verifications")
+}
+
+/// What the person agreed to, and when: one row per agreement (a new start is a new row).
+model VerificationConsent {
+  id             String           @id @default(uuid()) @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type           VerificationType
+  listingId      String?          @map("listing_id") @db.Uuid
+  listing        Listing?         @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  consentVersion String           @map("consent_version") @db.VarChar(32)
+  consentedAt    DateTime         @default(now()) @map("consented_at") @db.Timestamptz(3)
+  withdrawnAt    DateTime?        @map("withdrawn_at") @db.Timestamptz(3)
+
+  @@index([userId, type])
+  @@index([listingId])
+  @@map("verification_consents")
+}
+
+/// Every status change: who (by kind, and the account for users and reviewers), what, and a
+/// short code. No document data, provider payloads, phone numbers or free text.
+model VerificationAuditEvent {
+  id             String              @id @default(uuid()) @db.Uuid
+  verificationId String              @map("verification_id") @db.Uuid
+  verification   Verification        @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+  actor          VerificationActor
+  actorUserId    String?             @map("actor_user_id") @db.Uuid
+  actorUser      User?               @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  action         String              @db.VarChar(40)
+  fromStatus     VerificationStatus? @map("from_status")
+  toStatus       VerificationStatus  @map("to_status")
+  code           String?             @db.VarChar(40)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([verificationId, createdAt])
+  @@index([actorUserId])
+  @@map("verification_audit_events")
+}
+
+/// Provider webhook event ids already processed (replay protection).
+model VerificationWebhookEvent {
+  provider   String   @db.VarChar(40)
+  eventId    String   @map("event_id") @db.VarChar(200)
+  receivedAt DateTime @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  @@id([provider, eventId])
+  @@index([receivedAt])
+  @@map("verification_webhook_events")
+}
+
+/// One-time codes for phone verification. Only an HMAC of the code is stored.
+model PhoneOtpChallenge {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phoneE164 String    @map("phone_e164") @db.VarChar(16)
+  codeHash  String    @map("code_hash") @db.Char(64)
+  attempts  Int       @default(0)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  /// Set when it was used, replaced by a newer code, or locked after too many wrong tries.
+  closedAt  DateTime? @map("closed_at") @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+  @@index([phoneE164, createdAt])
+  @@map("phone_otp_challenges")
+}
+
+/// Staff roles (least privilege: only what verification review needs).
+model UserRoleGrant {
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      UserRole
+  grantedAt DateTime @default(now()) @map("granted_at") @db.Timestamptz(3)
+
+  @@id([userId, role])
+  @@map("user_roles")
 }

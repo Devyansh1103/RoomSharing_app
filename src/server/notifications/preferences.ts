@@ -50,18 +50,27 @@ export async function preferencesFor(
 }
 
 export type UpdatePreferencesResult =
-  { ok: true; preferences: NotificationPreferencesView } | { ok: false; code: "email-unavailable" };
+  | { ok: true; preferences: NotificationPreferencesView }
+  | { ok: false; code: "email-unavailable" | "email-not-verified" };
 
 /**
  * Changes only the switches sent. Email can't be turned on while no email provider is configured
- * (it could never be delivered); turning it off always works. Turning a topic off affects new
+ * (it could never be delivered), nor before the address is confirmed (Phase 12: we only email
+ * addresses shown to belong to the person); turning it off always works. Turning a topic off affects new
  * notifications; copies already queued are skipped when the worker sees the setting.
  */
 export async function updatePreferences(
   userId: string,
   patch: PreferencesPatch,
 ): Promise<UpdatePreferencesResult> {
-  if (patch.email === true && !isEmailAvailable()) return { ok: false, code: "email-unavailable" };
+  if (patch.email === true) {
+    if (!isEmailAvailable()) return { ok: false, code: "email-unavailable" };
+    const user = await getDb().user.findUnique({
+      where: { id: userId },
+      select: { emailVerifiedAt: true },
+    });
+    if (!user?.emailVerifiedAt) return { ok: false, code: "email-not-verified" };
+  }
   const data = {
     ...(patch.matches !== undefined && { matches: patch.matches }),
     ...(patch.messages !== undefined && { messages: patch.messages }),

@@ -55,6 +55,24 @@ const schema = z
       .optional(),
     /** Phase 11: the in-process delivery worker for email and push ("off" to run none here). */
     NOTIFICATION_WORKER: z.enum(["on", "off"]).default("on"),
+    /**
+     * Phase 12 SMS channel for phone verification codes. "none" (default): phone verification is
+     * unavailable. "dev": nothing is sent — each code is written as a JSON file to DEV_SMS_DIR so
+     * a developer can read it (refused in production). An approved SMS provider is added as
+     * another transport (src/server/verification/sms.ts).
+     */
+    SMS_TRANSPORT: z.enum(["none", "dev"]).default("none"),
+    DEV_SMS_DIR: z.string().default(".data/dev-sms"),
+    /**
+     * Phase 12: key for hashing one-time phone codes (HMAC-SHA256). At least 32 characters;
+     * generate with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
+     * Optional outside production (a random key per process is used). Required in production
+     * whenever an SMS transport is configured.
+     */
+    VERIFICATION_SECRET: z
+      .string()
+      .min(32, { message: "VERIFICATION_SECRET must be at least 32 characters." })
+      .optional(),
   })
   .superRefine((env, ctx) => {
     const vapid = [env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY, env.VAPID_SUBJECT];
@@ -71,6 +89,20 @@ const schema = z
         code: "custom",
         path: ["EMAIL_TRANSPORT"],
         message: 'EMAIL_TRANSPORT "dev" only writes files and is not allowed in production.',
+      });
+    }
+    if (env.SMS_TRANSPORT === "dev") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["SMS_TRANSPORT"],
+        message: 'SMS_TRANSPORT "dev" only writes files and is not allowed in production.',
+      });
+    }
+    if (env.SMS_TRANSPORT !== "none" && !env.VERIFICATION_SECRET) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["VERIFICATION_SECRET"],
+        message: "VERIFICATION_SECRET is required in production when SMS_TRANSPORT is set.",
       });
     }
     if (!env.APP_ORIGIN) {
@@ -117,6 +149,9 @@ export function getServerEnv(): ServerEnv {
     VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY || undefined,
     VAPID_SUBJECT: process.env.VAPID_SUBJECT || undefined,
     NOTIFICATION_WORKER: process.env.NOTIFICATION_WORKER || undefined,
+    SMS_TRANSPORT: process.env.SMS_TRANSPORT || undefined,
+    DEV_SMS_DIR: process.env.DEV_SMS_DIR || undefined,
+    VERIFICATION_SECRET: process.env.VERIFICATION_SECRET || undefined,
   });
   if (!result.success) {
     throw new EnvConfigError(

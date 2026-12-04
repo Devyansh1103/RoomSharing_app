@@ -24,6 +24,13 @@ export const emailUnavailable = () =>
     "Email notifications aren't available yet. You'll still see everything here in the app.",
   );
 
+export const emailNotVerified = () =>
+  jsonError(
+    409,
+    "EMAIL_NOT_VERIFIED",
+    "Confirm your email address first, then you can turn on email notifications.",
+  );
+
 export const pushUnavailable = () =>
   jsonError(409, "PUSH_UNAVAILABLE", "Browser notifications aren't available yet.");
 

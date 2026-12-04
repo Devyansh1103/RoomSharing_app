@@ -1,4 +1,5 @@
 import type { ListingStatus, ListingType, OwnerAction } from "./catalog";
+import type { VerificationCheck } from "@/types/domain";
 
 /**
  * Everything the owner edits. One flat object so the editor can diff and PATCH only what
@@ -175,6 +176,8 @@ export interface PublicListing {
   };
   /** YYYY-MM-DD the owner last confirmed availability (KB §8). */
   availabilityConfirmedOn: string | null;
+  /** Completed listing review only (Phase 12): "Listing reviewed" and when. */
+  verification: VerificationCheck[];
   /**
    * Structured facts for discovery cards (Phase 7). The same public facts as above, not
    * extra data: deposit (0 = none), furnishing, when it's available, bedrooms.

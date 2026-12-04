@@ -85,12 +85,17 @@ export function NotificationSettings({ initial }: { initial: NotificationSetting
         <Switch
           label="Email"
           description={
-            settings.email.available
-              ? "Sent to your sign-in email address for matches, messages, inquiries and listing updates. Off unless you turn it on."
-              : "Email notifications aren't available yet. Everything still shows here in the app."
+            !settings.email.available
+              ? "Email notifications aren't available yet. Everything still shows here in the app."
+              : !settings.email.verified && !prefs.email
+                ? "Confirm your email address in Verification first, so we only email an address that's yours."
+                : "Sent to your sign-in email address for matches, messages, inquiries and listing updates. Off unless you turn it on."
           }
           checked={prefs.email}
-          disabled={saving !== null || (!settings.email.available && !prefs.email)}
+          disabled={
+            saving !== null ||
+            (!prefs.email && (!settings.email.available || !settings.email.verified))
+          }
           onCheckedChange={(value) => void change("email", value)}
         />
         <PushControl

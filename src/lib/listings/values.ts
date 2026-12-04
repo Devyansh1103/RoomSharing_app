@@ -22,6 +22,7 @@ import {
   type Option,
 } from "./catalog";
 import type { DetailKey, ListingDetails, PublicFact, PublicListing } from "./types";
+import type { VerificationCheck } from "@/types/domain";
 
 /* ───────────────────────────── Shared vocabularies ───────────────────────────── */
 
@@ -370,6 +371,8 @@ export interface PublicListingInput {
   photos: { id: string; url: string; category: string; width: number; height: number }[];
   provider: { displayName: string | null; profileId: string | null };
   availabilityConfirmedOn: string | null;
+  /** Completed listing review (Phase 12, built by listingChecks). Absent in owner previews. */
+  verification?: VerificationCheck[];
 }
 
 /** Whole-currency amount for display, e.g. ₹12,000. */
@@ -543,6 +546,7 @@ export function buildPublicListing(input: PublicListingInput, today = todayInMar
       roleLabel: providerRoleTag(d.providerRole),
     },
     availabilityConfirmedOn: input.availabilityConfirmedOn,
+    verification: input.verification ?? [],
     card: {
       depositMinor: d.depositMinor,
       furnishingLabel: d.furnishing ? labelOf(FURNISHING, d.furnishing) : null,

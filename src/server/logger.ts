@@ -10,7 +10,9 @@ import "server-only";
 type Level = "info" | "warn" | "error";
 type Fields = Record<string, string | number | boolean | null | undefined>;
 
-const DENY = /pass|token|secret|cookie|email|hash|authorization|fullname|^name$/i;
+// Phase 12 adds phone numbers, one-time codes and identity document fields.
+const DENY =
+  /pass|token|secret|cookie|email|hash|authorization|fullname|^name$|phone|otp|aadhaar|document|signature/i;
 
 function safeFields(fields: Fields): Fields {
   const out: Fields = {};

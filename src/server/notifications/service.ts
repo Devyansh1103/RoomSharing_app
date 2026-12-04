@@ -1,6 +1,10 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
-import { categoryOf, NOTIFICATION_CATALOG, NOTIFICATION_LIMITS } from "@/lib/notifications/catalog";
+import {
+  NOTIFICATION_CATALOG,
+  NOTIFICATION_LIMITS,
+  topicEnabled,
+} from "@/lib/notifications/catalog";
 import type { NotificationTarget } from "@/lib/notifications/copy";
 import type {
   NotificationItem,
@@ -73,7 +77,10 @@ export async function createNotifications(
     tx,
     events.map((e) => e.userId),
   );
-  const wanted = events.filter((e) => prefs.get(e.userId)?.[categoryOf(e.type)] ?? true);
+  const wanted = events.filter((e) => {
+    const p = prefs.get(e.userId);
+    return p ? topicEnabled(p, e.type) : true;
+  });
   if (wanted.length === 0) return [];
   const now = new Date();
   const rows = await tx.notification.createManyAndReturn({

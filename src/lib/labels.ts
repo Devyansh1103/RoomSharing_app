@@ -66,26 +66,27 @@ export const verificationMeta: Record<
   email: {
     name: "Email",
     label: "Email verified",
-    meaning: "Ownership of the email address was confirmed.",
-    limitation: "It does not confirm identity.",
+    meaning: "They confirmed they receive email at their sign-in address.",
+    limitation: "It doesn't confirm who they are. The address is never shown.",
   },
   phone: {
     name: "Phone number",
     label: "Phone verified",
-    meaning: "The phone number was confirmed with a one-time code.",
-    limitation: "It does not confirm identity.",
+    meaning: "They confirmed a mobile number with a one-time code.",
+    limitation: "It doesn't confirm who they are. The number is never shown.",
   },
   identity: {
     name: "Identity",
-    label: "ID checked",
-    meaning: "A verification provider returned a successful result for its stated checks.",
-    limitation: "It cannot guarantee someone's behaviour or safety.",
+    label: "Identity verified",
+    meaning: "An identity verification provider reported a successful check of their identity.",
+    limitation: "It says who someone is, not how they'll behave, and can't guarantee safety.",
   },
   property: {
     name: "Listing review",
     label: "Listing reviewed",
-    meaning: "A defined listing review was completed.",
-    limitation: "It is not proof of ownership or legal title.",
+    meaning: "Our team reviewed this listing's details for clarity and consistency.",
+    limitation:
+      "It doesn't confirm ownership, the right to let the room, or the property's condition.",
   },
 };
 

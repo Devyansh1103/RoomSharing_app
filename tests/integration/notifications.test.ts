@@ -311,6 +311,12 @@ const patchPrefs = (who: { cookie?: string }, body: unknown) =>
     undefined,
   );
 
+/** Phase 12: email can only be turned on for a confirmed address. */
+const emailOn = async (who: Person) => {
+  await getDb().user.update({ where: { id: who.userId }, data: { emailVerifiedAt: new Date() } });
+  return patchPrefs(who, { email: true });
+};
+
 const ofType = (items: NotificationItem[], type: NotificationItem["type"]) =>
   items.filter((n) => n.type === type);
 
@@ -736,7 +742,7 @@ describe("preferences", () => {
     expect(r.status).toBe(200);
     expect(await json(r)).toEqual({
       preferences: { matches: true, messages: true, inquiries: true, listings: true, email: false },
-      email: { available: false },
+      email: { available: false, verified: false },
       push: { available: false, publicKey: null, devices: 0 },
     });
     const p = await patchPrefs(a, { messages: false });
@@ -800,7 +806,7 @@ describe("email delivery", () => {
     // Email off (default): nothing queued for the approval.
     expect(await getDb().notificationDelivery.count()).toBe(0);
 
-    expect((await patchPrefs(host, { email: true })).status).toBe(200);
+    expect((await emailOn(host)).status).toBe(200);
     await inquire(seeker, listingId, "I keep a tidy kitchen.");
     const [received] = ofType(await feed(host), "INQUIRY_RECEIVED");
     const deliveries = await deliveriesOf(received!.id);
@@ -828,7 +834,7 @@ describe("email delivery", () => {
   it("skips safely when the provider is missing, and never touches the notification", async () => {
     captureEmail();
     const host = await person("host", false);
-    expect((await patchPrefs(host, { email: true })).status).toBe(200);
+    expect((await emailOn(host)).status).toBe(200);
     await activeListing(host);
     const [approved] = await feed(host);
     const summary = await processDueDeliveries({ email: null });
@@ -843,7 +849,7 @@ describe("email delivery", () => {
   it("retries temporary failures with backoff, then gives up — the notification stays", async () => {
     const sent = captureEmail("retry");
     const host = await person("host", false);
-    expect((await patchPrefs(host, { email: true })).status).toBe(200);
+    expect((await emailOn(host)).status).toBe(200);
     await activeListing(host);
     const [approved] = await feed(host);
     let now = Date.now();
@@ -868,7 +874,7 @@ describe("email delivery", () => {
   it("waits before emailing about messages, and skips it if they were read meanwhile", async () => {
     const sent = captureEmail();
     const [a, b] = [await person("a"), await person("b")];
-    expect((await patchPrefs(a, { email: true })).status).toBe(200);
+    expect((await emailOn(a)).status).toBe(200);
     const { conversationId } = await conversationFor(a, b);
     // a's match email goes out now; clear it.
     await processDueDeliveries();
@@ -884,7 +890,7 @@ describe("email delivery", () => {
   it("skips copies after the topic or email is turned off", async () => {
     captureEmail();
     const host = await person("host", false);
-    expect((await patchPrefs(host, { email: true })).status).toBe(200);
+    expect((await emailOn(host)).status).toBe(200);
     await activeListing(host);
     expect((await patchPrefs(host, { email: false })).status).toBe(200);
     expect(await processDueDeliveries()).toMatchObject({ claimed: 1, skipped: 1 });

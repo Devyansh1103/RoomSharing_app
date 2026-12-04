@@ -91,12 +91,13 @@ Marks all of the viewer's notifications read. No body. `200 { "changed": 4, "unr
     "listings": true,
     "email": false
   },
-  "email": { "available": false },
+  "email": { "available": false, "verified": false },
   "push": { "available": false, "publicKey": null, "devices": 0 }
 }
 ```
 
 - `email.available`: an email transport is configured on this server (`EMAIL_TRANSPORT` is not `none`).
+- `email.verified` (added in Phase 12): the account's email address has been confirmed.
 - `push.available`: VAPID keys are configured. `publicKey` is the **public** VAPID key browsers subscribe with (null when unavailable). The private key is never sent.
 - `push.devices`: how many browsers have push on for this account. Endpoints and keys are never returned.
 
@@ -108,6 +109,7 @@ Body: any of `matches`, `messages`, `inquiries`, `listings`, `email` (booleans),
 
 - Turning a topic off stops **new** notifications about it on every channel, including in-app. Copies already queued for email or push are skipped when their turn comes.
 - `email: true` when no email transport is configured: **`409 EMAIL_UNAVAILABLE`**. Turning it off always works.
+- `email: true` while the account's address isn't confirmed: **`409 EMAIL_NOT_VERIFIED`** (added in Phase 12). Queued email copies are also skipped if the address isn't confirmed when their turn comes. Account notices (category `account`, Phase 12) are always on in-app.
 
 ### `POST /api/notifications/push-subscriptions`
 
