@@ -140,6 +140,8 @@ function ConversationList({ selectedId }: { selectedId: string | null }) {
 
   const onEvent = useCallback(
     (event: RealtimeEvent) => {
+      // Phase 11 notification events share the stream; this list only follows conversations.
+      if (!("conversationId" in event)) return;
       if (event.type !== "typing") liveSeq.current += 1;
       const current = shown.current;
       if (

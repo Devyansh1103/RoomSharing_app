@@ -19,6 +19,13 @@ import { getDb } from "@/server/db";
 import { decodeCursor, encodeCursor, keysetAfter } from "@/server/discovery/cursor";
 import { isUniqueViolation } from "@/server/http/errors";
 import { log } from "@/server/logger";
+import {
+  announceConversationRead,
+  announceNotifications,
+  markConversationNotificationsRead,
+  noteNewMessage,
+  type CreatedNotification,
+} from "@/server/notifications/service";
 import { photoUrl } from "@/server/profile/service";
 import { publish } from "@/server/realtime/bus";
 
@@ -379,7 +386,15 @@ export async function sendMessage(
   if (!canSend(state)) return { ok: false, code: "not-allowed", state };
   const db = getDb();
 
-  let saved: { message: Prisma.MessageGetPayload<object>; created: boolean } | "ended";
+  const recipientUserId = sides(row, viewerUserId).otherUserId;
+  let saved:
+    | {
+        message: Prisma.MessageGetPayload<object>;
+        created: boolean;
+        notified?: CreatedNotification | null;
+        caughtUp?: number;
+      }
+    | "ended";
   try {
     saved = await db.$transaction(async (tx) => {
       // Lock the match row: an unmatch (which updates it) waits for this send, or this send sees it.
@@ -410,7 +425,21 @@ export async function sendMessage(
       });
       // Your own message counts as read by you.
       await advanceRead(tx, row.id, viewerUserId, message.createdAt);
-      return { message, created: true };
+      // Phase 11: the other person's "new message" notification (one unread per conversation),
+      // and replying clears the sender's own, in the same transaction as the message.
+      const notified = await noteNewMessage(tx, {
+        recipientUserId,
+        conversationId: row.id,
+        messageId: message.id,
+        at: message.createdAt,
+      });
+      const caughtUp = await markConversationNotificationsRead(
+        tx,
+        viewerUserId,
+        row.id,
+        message.createdAt,
+      );
+      return { message, created: true, notified, caughtUp };
     });
   } catch (error) {
     // Two identical retries at the same instant: the unique key kept one; return it.
@@ -437,6 +466,8 @@ export async function sendMessage(
         message: toMessage(saved.message, userId),
       });
     }
+    if (saved.notified) await announceNotifications([saved.notified]);
+    if (saved.caughtUp) await announceConversationRead(viewerUserId);
   }
   return { ok: true, message: toMessage(saved.message, viewerUserId), created: saved.created };
 }
@@ -490,6 +521,13 @@ export async function markRead(
     where: { conversationId_userId: { conversationId: row.id, userId: viewerUserId } },
     select: { lastReadAt: true },
   });
+  // Phase 11: reading the conversation reads its "new message" notification too — up to the read
+  // position, so a message that arrived since keeps it unread. Checked even when the position
+  // didn't move, in case the notification was written just after an earlier read.
+  const upTo = current?.lastReadAt ?? message.createdAt;
+  if ((await markConversationNotificationsRead(db, viewerUserId, row.id, upTo)) > 0) {
+    await announceConversationRead(viewerUserId);
+  }
   return {
     ok: true,
     lastReadAt: current ? current.lastReadAt.toISOString() : null,

@@ -1,3 +1,5 @@
+import type { NotificationRealtimeEvent } from "@/lib/notifications/types";
+
 /**
  * Match-based messaging (Phase 10). Shapes shared by the API, the realtime stream and the UI.
  * No account ids, emails or phone numbers appear in any of them.
@@ -71,4 +73,6 @@ export type RealtimeEvent =
   /** `reader`: "other" when the other person read your messages; "me" when you did (another tab). */
   | { type: "read"; conversationId: string; readAt: string; reader: "me" | "other" }
   | { type: "typing"; conversationId: string; typing: boolean }
-  | { type: "conversation"; conversationId: string; state: ConversationState };
+  | { type: "conversation"; conversationId: string; state: ConversationState }
+  /** Phase 11: notifications share the same stream. */
+  | NotificationRealtimeEvent;

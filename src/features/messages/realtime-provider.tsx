@@ -15,7 +15,8 @@ import type { RealtimeEvent } from "@/lib/messaging/types";
 
 /**
  * The signed-in user's live connection (Phase 10, D120): one Server-Sent Events stream per tab,
- * shared by the navigation badge, the conversation list and the open chat.
+ * shared by the navigation badges, the conversation list, the open chat and (Phase 11) the
+ * notification bell, list and pop-ups.
  *
  * Events are hints. Everything they describe is already saved on the server, so after every
  * (re)connect `epoch` changes and views re-read what they show over REST. Nothing here is a
@@ -41,6 +42,10 @@ interface RealtimeValue {
   /** Unread messages across all conversations (navigation badge). */
   unread: number;
   refreshUnread: () => void;
+  /** Phase 11: unread notifications (the bell). */
+  notificationsUnread: number;
+  /** Sets the bell count from a response that carried it (e.g. after marking read). */
+  setNotificationsUnread: (count: number) => void;
   subscribe: (listener: Listener) => () => void;
   /** Feeds an event this tab already knows about (e.g. its own sent message) to the listeners. */
   emitLocal: (event: RealtimeEvent) => void;
@@ -48,13 +53,21 @@ interface RealtimeValue {
 
 const RealtimeContext = createContext<RealtimeValue | null>(null);
 
-const EVENT_TYPES: RealtimeEvent["type"][] = ["message", "read", "typing", "conversation"];
+const EVENT_TYPES: RealtimeEvent["type"][] = [
+  "message",
+  "read",
+  "typing",
+  "conversation",
+  "notification",
+  "notifications-read",
+];
 const MAX_BACKOFF_MS = 60_000;
 
 export function RealtimeProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const [epoch, setEpoch] = useState(0);
   const [unread, setUnread] = useState(0);
+  const [notificationsUnread, setNotificationsUnread] = useState(0);
   const listeners = useRef(new Set<Listener>());
   const unreadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -75,6 +88,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       unreadTimer.current = null;
       void getJson<{ unread: number }>("/api/conversations/unread").then((result) => {
         if (result.ok) setUnread(result.data.unread);
+      });
+      void getJson<{ unread: number }>("/api/notifications/unread-count").then((result) => {
+        if (result.ok) setNotificationsUnread(result.data.unread);
       });
     }, 250);
   }, []);
@@ -105,6 +121,9 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           if (event.type !== type) return;
           dispatch(event);
           if (event.type === "message" || event.type === "read") refreshUnread();
+          if (event.type === "notification" || event.type === "notifications-read") {
+            setNotificationsUnread(event.unread);
+          }
         });
       }
       // The session ended (signed out elsewhere, expired, suspended) or this tab was replaced by
@@ -138,7 +157,14 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         ? window.requestIdleCallback(connect, { timeout: 1500 })
         : null;
     const fallback = idle === null ? setTimeout(connect, 200) : null;
+    // Counts can change where this tab can't hear it (another server process, e.g. a moderation
+    // script, or while the stream was down): re-read them when the person comes back to the tab.
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && !stopped) refreshUnread();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
+      document.removeEventListener("visibilitychange", onVisible);
       stopped = true;
       if (idle !== null) window.cancelIdleCallback(idle);
       if (fallback) clearTimeout(fallback);
@@ -156,8 +182,17 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ status, epoch, unread, refreshUnread, subscribe, emitLocal: dispatch }),
-    [status, epoch, unread, refreshUnread, subscribe, dispatch],
+    () => ({
+      status,
+      epoch,
+      unread,
+      refreshUnread,
+      notificationsUnread,
+      setNotificationsUnread,
+      subscribe,
+      emitLocal: dispatch,
+    }),
+    [status, epoch, unread, refreshUnread, notificationsUnread, subscribe, dispatch],
   );
   return <RealtimeContext.Provider value={value}>{children}</RealtimeContext.Provider>;
 }

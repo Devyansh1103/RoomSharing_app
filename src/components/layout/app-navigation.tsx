@@ -1,6 +1,6 @@
 "use client";
 
-import { FlaskConical, LogOut } from "lucide-react";
+import { Bell, FlaskConical, LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -14,15 +14,29 @@ import { cn } from "@/lib/cn";
 import { Logo, LogoMark } from "./logo";
 import { isActivePath, navGroups, navItems, type NavItem } from "./nav-config";
 
-/** Unread messages across the viewer's conversations (Phase 10: real, kept live). */
-function useUnreadCount(): number {
-  return useRealtime().unread;
+/**
+ * Badge counts per navigation item: unread messages (Phase 10) and unread notifications
+ * (Phase 11), both real and kept live.
+ */
+function useBadgeCounts(): Record<string, number> {
+  const { unread, notificationsUnread } = useRealtime();
+  return { "/messages": unread, "/notifications": notificationsUnread };
 }
 
-function UnreadDot({ count, className }: { count: number; className?: string }) {
+function UnreadDot({
+  count,
+  className,
+  hideLabel = false,
+}: {
+  count: number;
+  className?: string;
+  /** The parent's accessible name already says how many are unread. */
+  hideLabel?: boolean;
+}) {
   if (count === 0) return null;
   return (
     <span
+      aria-hidden={hideLabel || undefined}
       className={cn(
         "inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-coral-600 px-1 text-micro font-bold text-ink-inverse",
         className,
@@ -42,7 +56,7 @@ function UnreadDot({ count, className }: { count: number; className?: string }) 
  */
 export function SideNavigation() {
   const pathname = usePathname();
-  const unread = useUnreadCount();
+  const counts = useBadgeCounts();
   const [infoOpen, setInfoOpen] = useState(false);
   const groups = Object.entries(navGroups) as Array<[NavItem["group"], string]>;
 
@@ -69,7 +83,7 @@ export function SideNavigation() {
                 .map((item) => {
                   const active = isActivePath(pathname, item.href);
                   const Icon = item.icon;
-                  const count = item.href === "/messages" ? unread : 0;
+                  const count = counts[item.href] ?? 0;
                   return (
                     <li key={item.href}>
                       <Link
@@ -190,7 +204,9 @@ function SideAccount() {
 export function MobileTopBar() {
   const [infoOpen, setInfoOpen] = useState(false);
   const { user, profile, status, logout } = useSession();
-  const secondary = navItems.filter((item) => !item.mobileBar);
+  const { notificationsUnread } = useRealtime();
+  // The bell has its own button here.
+  const secondary = navItems.filter((item) => !item.mobileBar && item.href !== "/notifications");
 
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-line bg-surface/95 px-4 backdrop-blur md:hidden">
@@ -201,11 +217,28 @@ export function MobileTopBar() {
         <button
           type="button"
           onClick={() => setInfoOpen(true)}
-          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-warning-200 bg-warning-50 px-2.5 text-micro font-semibold text-warning-700"
+          className="inline-flex h-8 items-center gap-1.5 rounded-full border border-warning-200 bg-warning-50 px-2.5 text-micro font-semibold text-warning-700 max-[359px]:px-2"
         >
           <FlaskConical aria-hidden="true" className="size-3.5" />
-          Preview
+          {/* Icon only on the narrowest phones, so the bell and account menu still fit. */}
+          <span className="max-[359px]:sr-only">Preview</span>
         </button>
+        <Link
+          href="/notifications"
+          aria-label={
+            notificationsUnread > 0
+              ? `Notifications, ${notificationsUnread} unread`
+              : "Notifications"
+          }
+          className="relative inline-flex size-11 items-center justify-center rounded-full text-ink-muted hover:bg-surface-muted hover:text-ink"
+        >
+          <Bell aria-hidden="true" className="size-5" />
+          <UnreadDot
+            count={notificationsUnread}
+            className="pointer-events-none absolute top-0.5 right-0.5"
+            hideLabel
+          />
+        </Link>
         <DropdownMenu
           label="Account"
           items={[
@@ -254,7 +287,7 @@ export function MobileTopBar() {
 
 export function MobileBottomNav() {
   const pathname = usePathname();
-  const unread = useUnreadCount();
+  const counts = useBadgeCounts();
   const items = navItems.filter((item) => item.mobileBar);
 
   return (
@@ -266,7 +299,7 @@ export function MobileBottomNav() {
         {items.map((item) => {
           const active = isActivePath(pathname, item.href);
           const Icon = item.icon;
-          const count = item.href === "/messages" ? unread : 0;
+          const count = counts[item.href] ?? 0;
           return (
             <li key={item.href}>
               <Link

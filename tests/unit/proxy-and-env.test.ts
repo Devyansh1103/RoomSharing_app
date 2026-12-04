@@ -18,14 +18,22 @@ describe("isProtectedPath", () => {
     "/matches",
     "/messages",
     "/messages/c-1",
+    "/notifications",
+    "/notifications/2f1c9a52-6a1e-4d8a-9a43-0d5b7b0d2c11",
     "/listings",
     "/profile",
     "/settings",
   ])("protects %s", (path) => expect(isProtectedPath(path)).toBe(true));
-  it.each(["/", "/login", "/signup", "/terms", "/privacy", "/homeowners", "/api/auth/me"])(
-    "leaves %s public",
-    (path) => expect(isProtectedPath(path)).toBe(false),
-  );
+  it.each([
+    "/",
+    "/login",
+    "/signup",
+    "/terms",
+    "/privacy",
+    "/homeowners",
+    "/api/auth/me",
+    "/sw.js",
+  ])("leaves %s public", (path) => expect(isProtectedPath(path)).toBe(false));
 });
 
 describe("proxy (optimistic page protection)", () => {

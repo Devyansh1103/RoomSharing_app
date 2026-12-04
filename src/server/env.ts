@@ -23,9 +23,56 @@ const schema = z
       .url({ message: "APP_ORIGIN must be an absolute URL such as https://app.example.com." })
       .optional()
       .transform((value) => (value ? new URL(value).origin : undefined)),
+    /**
+     * Phase 11 email channel. "none" (default): email notifications are unavailable and can't be
+     * turned on. "dev": nothing is sent — each email is written as a JSON file to DEV_MAIL_DIR
+     * for inspection (refused in production). A real provider is added as another transport.
+     */
+    EMAIL_TRANSPORT: z.enum(["none", "dev"]).default("none"),
+    EMAIL_FROM: z.string().max(200).optional(),
+    DEV_MAIL_DIR: z.string().default(".data/dev-mail"),
+    /**
+     * Phase 11 Web Push (VAPID, RFC 8292). All three or none; generate with
+     * `node scripts/generate-vapid-keys.mjs`. The private key never leaves the server.
+     */
+    VAPID_PUBLIC_KEY: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{87}$/, {
+        message: "VAPID_PUBLIC_KEY must be a base64url P-256 public key (87 characters).",
+      })
+      .optional(),
+    VAPID_PRIVATE_KEY: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{43}$/, {
+        message: "VAPID_PRIVATE_KEY must be a base64url P-256 private key (43 characters).",
+      })
+      .optional(),
+    VAPID_SUBJECT: z
+      .string()
+      .regex(/^(mailto:\S+@\S+|https:\/\/\S+)$/, {
+        message: "VAPID_SUBJECT must be a mailto: address or an https:// URL.",
+      })
+      .optional(),
+    /** Phase 11: the in-process delivery worker for email and push ("off" to run none here). */
+    NOTIFICATION_WORKER: z.enum(["on", "off"]).default("on"),
   })
   .superRefine((env, ctx) => {
+    const vapid = [env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY, env.VAPID_SUBJECT];
+    if (vapid.some(Boolean) && !vapid.every(Boolean)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["VAPID_PUBLIC_KEY"],
+        message: "Set VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT together, or none.",
+      });
+    }
     if (env.NODE_ENV !== "production") return;
+    if (env.EMAIL_TRANSPORT === "dev") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["EMAIL_TRANSPORT"],
+        message: 'EMAIL_TRANSPORT "dev" only writes files and is not allowed in production.',
+      });
+    }
     if (!env.APP_ORIGIN) {
       ctx.addIssue({
         code: "custom",
@@ -63,6 +110,13 @@ export function getServerEnv(): ServerEnv {
     NODE_ENV: process.env.NODE_ENV,
     DATABASE_URL: process.env.DATABASE_URL,
     APP_ORIGIN: process.env.APP_ORIGIN || undefined,
+    EMAIL_TRANSPORT: process.env.EMAIL_TRANSPORT || undefined,
+    EMAIL_FROM: process.env.EMAIL_FROM || undefined,
+    DEV_MAIL_DIR: process.env.DEV_MAIL_DIR || undefined,
+    VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY || undefined,
+    VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY || undefined,
+    VAPID_SUBJECT: process.env.VAPID_SUBJECT || undefined,
+    NOTIFICATION_WORKER: process.env.NOTIFICATION_WORKER || undefined,
   });
   if (!result.success) {
     throw new EnvConfigError(

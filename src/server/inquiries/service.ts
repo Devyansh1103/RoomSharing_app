@@ -19,6 +19,7 @@ import type {
   SentInquiryPage,
 } from "@/lib/inquiries/types";
 import { INQUIRY_LIMITS } from "@/lib/inquiries/validation";
+import type { NotificationType } from "@/lib/notifications/types";
 import { STATUS_META, type ListingType } from "@/lib/listings/catalog";
 import { rentBasisTag, typeLabel } from "@/lib/listings/values";
 import { buildPublicProfile } from "@/lib/profile/public-view";
@@ -34,6 +35,12 @@ import {
   type ListingRow,
 } from "@/server/listings/service";
 import { log } from "@/server/logger";
+import {
+  announceNotifications,
+  createNotifications,
+  markNotificationsReadFor,
+  type CreatedNotification,
+} from "@/server/notifications/service";
 import { profileSelect, toViewSource } from "@/server/profile/service";
 
 /**
@@ -219,8 +226,9 @@ export async function createInquiry(
   // The provider must be able to see who is asking.
   if (profile.visibility === "HIDDEN") return { ok: false, error: { code: "profile-hidden" } };
 
+  let notified: CreatedNotification[] = [];
   try {
-    return await db.$transaction(async (tx) => {
+    const result = await db.$transaction(async (tx) => {
       await lockRequest(tx, requesterUserId, listingId);
       const listing = await tx.listing.findUnique({
         where: { id: listingId },
@@ -256,8 +264,20 @@ export async function createInquiry(
         select: { id: true },
       });
       log.info("inquiry.created", { inquiryId: created.id, listingId });
+      // Phase 11: the listing's owner (from the database, never the request) hears about it.
+      notified = await createNotifications(tx, [
+        {
+          userId: listing.ownerUserId,
+          type: "INQUIRY_RECEIVED",
+          target: { inquiryId: created.id },
+          dedupeKey: `inquiry:${created.id}:received`,
+          at: now,
+        },
+      ]);
       return { ok: true, inquiryId: created.id } as const;
     });
+    await announceNotifications(notified);
+    return result;
   } catch (error) {
     // Only reachable if the lock were bypassed: the partial unique index still holds.
     if (isUniqueViolation(error)) {
@@ -463,12 +483,52 @@ export async function applyInquiryAction(
   if (to === "WITHDRAWN") data.withdrawnAt = now;
   if (to === "CLOSED") data.closedAt = now;
 
-  // Conditional on the status we checked: a concurrent change makes this a no-op.
-  const { count } = await db.listingInquiry.updateMany({
-    where: { id: row.id, status: row.status },
-    data,
+  // Conditional on the status we checked: a concurrent change makes this a no-op. The
+  // notification is written in the same transaction, so it exists exactly when the change does.
+  const notice = INQUIRY_NOTICES[action];
+  const notified = await db.$transaction(async (tx) => {
+    const { count } = await tx.listingInquiry.updateMany({
+      where: { id: row.id, status: row.status },
+      data,
+    });
+    if (count === 0) return null;
+    if (role === "owner") {
+      // The owner has opened or answered it: their "new inquiry" notification is done with.
+      await markNotificationsReadFor(tx, {
+        userId: viewerUserId,
+        inquiryId: row.id,
+        type: "INQUIRY_RECEIVED",
+        at: now,
+      });
+    }
+    if (!notice) return [];
+    return createNotifications(tx, [
+      {
+        userId: notice.to === "requester" ? row.requesterUserId : row.listing.ownerUserId,
+        type: notice.type,
+        target: { inquiryId: row.id },
+        dedupeKey: `inquiry:${row.id}:${action}`,
+        at: now,
+      },
+    ]);
   });
-  if (count === 0) return { ok: false, error: { code: "conflict" } };
+  if (notified === null) return { ok: false, error: { code: "conflict" } };
   log.info(`inquiry.${action}`, { inquiryId: row.id });
+  await announceNotifications(notified);
   return { ok: true, inquiryId: row.id, status: to, changed: true };
 }
+
+/**
+ * Phase 11: who hears about each inquiry change — always the other side, never the person who
+ * made it. "Mark viewed" tells nobody.
+ */
+const INQUIRY_NOTICES: Record<
+  InquiryAction,
+  { to: "requester" | "owner"; type: NotificationType } | null
+> = {
+  view: null,
+  accept: { to: "requester", type: "INQUIRY_ACCEPTED" },
+  decline: { to: "requester", type: "INQUIRY_DECLINED" },
+  withdraw: { to: "owner", type: "INQUIRY_WITHDRAWN" },
+  close: { to: "requester", type: "INQUIRY_CLOSED" },
+};

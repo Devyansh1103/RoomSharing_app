@@ -1,4 +1,4 @@
-// Prisma schema. Phases 2–8: accounts, profiles, lifestyle and housing preferences, listings,
+// Prisma schema. Phases 2–11: accounts, profiles, lifestyle and housing preferences, listings,
 // discovery actions, saved listings and roommate matches.
 // Phase 3 adds the user profile (public-facing, separate from private account data),
 // interests, profile photos and the media store. Lifestyle, housing, listing and
@@ -65,6 +65,12 @@ model User {
   messagesSent      Message[]
   conversationReads ConversationRead[]
 
+  /// Phase 11: notifications addressed to this account, its notification settings and the
+  /// browsers it has turned push notifications on in.
+  notifications           Notification[]
+  notificationPreferences NotificationPreferences?
+  pushSubscriptions       PushSubscription[]
+
   @@map("users")
 }
 
@@ -79,6 +85,10 @@ model Session {
   /// Sliding expiry; renewed on use but never past createdAt + absolute lifetime.
   expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
   lastUsedAt DateTime @default(now()) @map("last_used_at") @db.Timestamptz(3)
+
+  /// Phase 11: browsers that turned push on while signed in with this session. Signing out
+  /// (or the session ending) removes them, so a shared browser stops getting someone's pushes.
+  pushSubscriptions PushSubscription[]
 
   @@index([userId])
   @@index([expiresAt])
@@ -508,6 +518,8 @@ model Listing {
   statusChanges ListingStatusChange[]
   savedBy       SavedListing[]
   inquiries     ListingInquiry[]
+  /// Phase 11: notifications about this listing (approved, needs changes).
+  notifications Notification[]
 
   @@index([ownerUserId, status])
   @@index([status, region, city])
@@ -651,6 +663,8 @@ model Match {
   updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
   /// Phase 10: the pair's private conversation, created when one of them first opens chat.
   conversation      Conversation?
+  /// Phase 11: "you have a new match" notifications for this match.
+  notifications     Notification[]
 
   @@unique([userLowId, userHighId])
   /// "My matches", newest first, for either side of the pair.
@@ -701,6 +715,8 @@ model ListingInquiry {
   withdrawnAt     DateTime?     @map("withdrawn_at") @db.Timestamptz(3)
   closedAt        DateTime?     @map("closed_at") @db.Timestamptz(3)
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  /// Phase 11: notifications about this inquiry, to its sender or the listing's owner.
+  notifications   Notification[]
 
   /// "Inquiries I sent", newest first; also the daily cap and the per-listing history.
   @@index([requesterUserId, createdAt])
@@ -726,6 +742,8 @@ model Conversation {
   updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
   messages       Message[]
   reads          ConversationRead[]
+  /// Phase 11: "new message" notifications (one unread per person per conversation).
+  notifications  Notification[]
 
   @@map("conversations")
 }
@@ -762,4 +780,144 @@ model ConversationRead {
   @@id([conversationId, userId])
   @@index([userId])
   @@map("conversation_reads")
+}
+
+// ─────────────────────────────── Phase 11: notifications ───────────────────────────────
+
+/// Every kind of notification the platform sends. The catalog in src/lib/notifications/catalog.ts
+/// gives each one its category (for preferences), the channels it may use, and its wording.
+/// Only events that exist in the product are listed: account, security and verification events
+/// arrive with the phases that build those features.
+enum NotificationType {
+  MATCH_CREATED
+  NEW_MESSAGE
+  INQUIRY_RECEIVED
+  INQUIRY_ACCEPTED
+  INQUIRY_DECLINED
+  INQUIRY_WITHDRAWN
+  INQUIRY_CLOSED
+  LISTING_APPROVED
+  LISTING_REJECTED
+}
+
+/// External channels. In-app is the notification row itself, so it has no delivery row.
+enum NotificationChannel {
+  EMAIL
+  PUSH
+}
+
+/// PENDING: waiting for its next attempt. SENT: the provider accepted it. FAILED: gave up after
+/// the last retry or on a permanent error. SKIPPED: not sent on purpose (already read, turned
+/// off, nothing to send to, provider not configured).
+enum DeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+/// TRD §5 "Notification" (id, user_id, type, payload, read_at, created_at). The "payload" is
+/// kept as typed foreign keys to what the notification is about, never as copied text: titles,
+/// names and links are built when it is read (src/server/notifications/render.ts), so a person
+/// who hides their profile stops being named, nothing personal is stored twice, and deleting the
+/// match, conversation, inquiry or listing deletes its notifications (cascade).
+/// A CHECK (migration SQL) requires the target column that matches `type`.
+model Notification {
+  id             String           @id @default(uuid()) @db.Uuid
+  userId         String           @map("user_id") @db.Uuid
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type           NotificationType
+  matchId        String?          @map("match_id") @db.Uuid
+  match          Match?           @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  conversationId String?          @map("conversation_id") @db.Uuid
+  conversation   Conversation?    @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  inquiryId      String?          @map("inquiry_id") @db.Uuid
+  inquiry        ListingInquiry?  @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  listingId      String?          @map("listing_id") @db.Uuid
+  listing        Listing?         @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  /// Idempotency: the same event can't notify the same person twice (unique per user).
+  dedupeKey      String           @map("dedupe_key") @db.VarChar(120)
+  /// NEW_MESSAGE only: how many messages it stands for (one unread notification per conversation).
+  itemCount      Int              @default(1) @map("item_count")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// When the latest event it stands for happened; orders the list.
+  eventAt        DateTime         @default(now()) @map("event_at") @db.Timestamptz(3)
+  readAt         DateTime?        @map("read_at") @db.Timestamptz(3)
+  deliveries     NotificationDelivery[]
+
+  @@unique([userId, dedupeKey])
+  /// The list, newest first (keyset on event_at, id).
+  @@index([userId, eventAt(sort: Desc), id(sort: Desc)])
+  @@index([matchId])
+  @@index([conversationId])
+  @@index([inquiryId])
+  @@index([listingId])
+  @@map("notifications")
+}
+
+/// One row per account once it changes a setting; no row means the defaults (all topics on,
+/// email off). Turning a topic off stops new notifications of that topic on every channel.
+model NotificationPreferences {
+  userId       String   @id @map("user_id") @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  matches      Boolean  @default(true)
+  messages     Boolean  @default(true)
+  inquiries    Boolean  @default(true)
+  listings     Boolean  @default(true)
+  /// Copies of eligible notifications by email. Off unless the person turns it on.
+  emailEnabled Boolean  @default(false) @map("email_enabled")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("notification_preferences")
+}
+
+/// A browser's Web Push subscription. `endpoint` is the push service URL (only known push
+/// services are accepted); `p256dh` and `auth` are the browser's encryption keys. None of the
+/// three is ever returned by the API or logged. Tied to the session that registered it: signing
+/// out deletes it (cascade). Unique endpoint: the same browser registered again replaces its row.
+model PushSubscription {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId    String    @map("session_id") @db.Uuid
+  session      Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  endpoint     String    @unique @db.VarChar(1024)
+  p256dh       String    @db.VarChar(128)
+  auth         String    @db.VarChar(64)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lastUsedAt   DateTime? @map("last_used_at") @db.Timestamptz(3)
+  /// Consecutive failed sends; the subscription is removed after too many.
+  failureCount Int       @default(0) @map("failure_count")
+
+  @@index([userId])
+  @@index([sessionId])
+  @@map("push_subscriptions")
+}
+
+/// The outbox for external channels: written in the same transaction as the notification, then
+/// sent by the delivery worker (src/server/notifications/delivery.ts). One per notification per
+/// channel (unique), so a retried event or a second worker can't send twice. A failed delivery
+/// never touches the notification itself.
+model NotificationDelivery {
+  id                String              @id @default(uuid()) @db.Uuid
+  notificationId    String              @map("notification_id") @db.Uuid
+  notification      Notification        @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  channel           NotificationChannel
+  status            DeliveryStatus      @default(PENDING)
+  attempts          Int                 @default(0)
+  /// When the worker may next try it (also the lease while an attempt is running).
+  nextAttemptAt     DateTime            @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  lastAttemptAt     DateTime?           @map("last_attempt_at") @db.Timestamptz(3)
+  deliveredAt       DateTime?           @map("delivered_at") @db.Timestamptz(3)
+  /// A short code ("provider-unavailable", "already-read"), never a provider's raw error text.
+  failureCode       String?             @map("failure_code") @db.VarChar(40)
+  providerMessageId String?             @map("provider_message_id") @db.VarChar(200)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([notificationId, channel])
+  @@index([status, nextAttemptAt])
+  @@map("notification_deliveries")
 }

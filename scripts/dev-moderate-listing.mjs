@@ -7,7 +7,8 @@
 //
 // It applies the same guarded transitions as src/server/listings/moderation.ts
 // (approve: PENDING_REVIEW → ACTIVE; reject: PENDING_REVIEW | ACTIVE | PAUSED → REJECTED),
-// in one transaction, and records the change in listing_status_changes.
+// in one transaction, records the change in listing_status_changes, and (Phase 11) notifies the
+// owner.
 import "dotenv/config";
 import { pathToFileURL } from "node:url";
 import pg from "pg";
@@ -70,10 +71,31 @@ export async function moderateListing({ databaseUrl, listingId, decision, reason
         [listingId, reason.trim().slice(0, 500)],
       );
     }
-    await client.query(
+    const change = await client.query(
       `INSERT INTO "listing_status_changes" ("id", "listing_id", "from_status", "to_status", "actor", "reason")
-       VALUES (gen_random_uuid(), $1, $2, $3, 'MODERATOR', $4)`,
+       VALUES (gen_random_uuid(), $1, $2, $3, 'MODERATOR', $4) RETURNING "id"`,
       [listingId, from, to, decision === "reject" ? reason.trim().slice(0, 500) : null],
+    );
+    // Phase 11: the owner's notification and its email/push copies, as
+    // src/server/notifications/service.ts writes them (topic setting respected, one per change).
+    // This process can't reach the app's open tabs; they pick it up on their next refresh, and the
+    // app's delivery worker sends the copies.
+    await client.query(
+      `WITH n AS (
+         INSERT INTO "notifications" ("id", "user_id", "type", "listing_id", "dedupe_key", "created_at", "event_at")
+         SELECT gen_random_uuid(), l."owner_user_id", $2::"NotificationType", l."id", 'listing-status:' || $3, now(), now()
+         FROM "listings" l LEFT JOIN "notification_preferences" p ON p."user_id" = l."owner_user_id"
+         WHERE l."id" = $1 AND COALESCE(p."listings", true)
+         ON CONFLICT ("user_id", "dedupe_key") DO NOTHING
+         RETURNING "id", "user_id"
+       )
+       INSERT INTO "notification_deliveries" ("id", "notification_id", "channel", "next_attempt_at", "updated_at")
+       SELECT gen_random_uuid(), n."id", 'EMAIL'::"NotificationChannel", now(), now()
+       FROM n JOIN "notification_preferences" p ON p."user_id" = n."user_id" WHERE p."email_enabled"
+       UNION ALL
+       SELECT gen_random_uuid(), n."id", 'PUSH'::"NotificationChannel", now(), now()
+       FROM n WHERE EXISTS (SELECT 1 FROM "push_subscriptions" s WHERE s."user_id" = n."user_id")`,
+      [listingId, to === "ACTIVE" ? "LISTING_APPROVED" : "LISTING_REJECTED", change.rows[0].id],
     );
     await client.query("COMMIT");
     return { ok: true, status: to };

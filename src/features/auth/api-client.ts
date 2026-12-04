@@ -83,8 +83,17 @@ export function patchJson<T>(url: string, body: unknown): Promise<ApiResult<T>> 
   });
 }
 
-export function deleteJson<T>(url: string): Promise<ApiResult<T>> {
-  return request<T>(url, { method: "DELETE", headers: { Accept: "application/json" } });
+export function deleteJson<T>(url: string, body?: unknown): Promise<ApiResult<T>> {
+  return request<T>(
+    url,
+    body === undefined
+      ? { method: "DELETE", headers: { Accept: "application/json" } }
+      : {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify(body),
+        },
+  );
 }
 
 /** Sends a file as the raw request body (used for photo uploads; no multipart). */

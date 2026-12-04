@@ -10,6 +10,11 @@ import { getDb } from "@/server/db";
 import { localityKey } from "@/server/housing/service";
 import { log } from "@/server/logger";
 import { activeMatchBetween, lockPair, matchIfMutual } from "@/server/matching/service";
+import {
+  announceNotifications,
+  createNotifications,
+  type CreatedNotification,
+} from "@/server/notifications/service";
 import { profileSelect, toViewSource, type ProfileRow } from "@/server/profile/service";
 import { decodeCursor, encodeCursor, keysetAfter } from "./cursor";
 
@@ -260,7 +265,8 @@ export async function setRoommateAction(
   if (!target || eligible === 0) return { ok: false, error: { code: "not-found" } };
 
   const key = { actorUserId: viewerUserId, targetUserId: target.userId };
-  return db.$transaction(async (tx): Promise<ActionResult> => {
+  let notified: CreatedNotification[] = [];
+  const result = await db.$transaction(async (tx): Promise<ActionResult> => {
     await lockPair(tx, viewerUserId, target.userId);
     const existing = await tx.roommateDiscoveryAction.findUnique({
       where: { actorUserId_targetUserId: key },
@@ -281,8 +287,41 @@ export async function setRoommateAction(
     }
     // A repeated like is checked too, so likes made before matching existed still match.
     const match = action === "LIKE" ? await matchIfMutual(tx, viewerUserId, target.userId) : null;
+    if (match?.isNew) notified = await notifyMatch(tx, match.id, viewerUserId, target.userId);
     return { ok: true, action, changed, match };
   });
+  // Phase 11: after the commit, so nobody hears about a match that didn't happen.
+  await announceNotifications(notified);
+  return result;
+}
+
+/**
+ * Phase 11: a new (or renewed) match notifies both people. The person whose like completed it is
+ * looking at the "It's a match" dialog, so theirs is stored as already read (history only, no
+ * badge, email or push); the other person gets an unread one. A one-sided like never gets here.
+ */
+async function notifyMatch(
+  tx: Prisma.TransactionClient,
+  matchId: string,
+  actorUserId: string,
+  otherUserId: string,
+): Promise<CreatedNotification[]> {
+  const { matchedAt } = await tx.match.findUniqueOrThrow({
+    where: { id: matchId },
+    select: { matchedAt: true },
+  });
+  // One per activation: a re-match after an unmatch is news again.
+  const dedupeKey = `match:${matchId}:${matchedAt.getTime()}`;
+  return createNotifications(tx, [
+    { userId: otherUserId, type: "MATCH_CREATED", target: { matchId }, dedupeKey },
+    {
+      userId: actorUserId,
+      type: "MATCH_CREATED",
+      target: { matchId },
+      dedupeKey,
+      alreadyRead: true,
+    },
+  ]);
 }
 
 /**

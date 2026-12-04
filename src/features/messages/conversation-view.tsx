@@ -189,7 +189,7 @@ export function ConversationView({
   /* ── Live events for this conversation. ── */
   const onEvent = useCallback(
     (event: RealtimeEvent) => {
-      if (event.conversationId !== id) return;
+      if (!("conversationId" in event) || event.conversationId !== id) return;
       liveSeq.current += 1;
       switch (event.type) {
         case "message": {

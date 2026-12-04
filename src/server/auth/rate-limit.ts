@@ -133,6 +133,12 @@ export const limiters = {
   messagingSignalsPerUser: new FixedWindowLimiter({ limit: 120, windowMs: ONE_MINUTE }),
   /** Phase 10: realtime stream connections opened per user (reconnect storms, scripted clients). */
   realtimeConnectsPerUser: new FixedWindowLimiter({ limit: 60, windowMs: FIFTEEN_MINUTES }),
+  /** Phase 11: notification list, unread count, settings and push-status reads. */
+  notificationReadsPerUser: new FixedWindowLimiter({ limit: 1200, windowMs: ONE_HOUR }),
+  /** Phase 11: marking read, mark all read and settings changes. */
+  notificationWritesPerUser: new FixedWindowLimiter({ limit: 300, windowMs: ONE_HOUR }),
+  /** Phase 11: registering or removing push browsers. */
+  pushSubscriptionChangesPerUser: new FixedWindowLimiter({ limit: 30, windowMs: ONE_HOUR }),
 };
 
 export function resetAllLimitersForTests() {

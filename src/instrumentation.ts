@@ -1,7 +1,8 @@
 /**
  * Runs once when a Next.js server starts. Validates server configuration up front so a
  * missing or malformed variable fails fast with a clear message (names only, never values)
- * instead of surfacing as a confusing error on the first request.
+ * instead of surfacing as a confusing error on the first request. Then starts the notification
+ * delivery worker (Phase 11).
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
@@ -15,5 +16,9 @@ export async function register() {
       `\n${error instanceof Error ? error.message : String(error)}\nSee .env.example.\n`,
     );
     if (process.env.NODE_ENV === "production") throw error;
+    return;
   }
+  // Phase 11: send queued email and push copies of notifications (NOTIFICATION_WORKER=off to skip).
+  const { startDeliveryWorker } = await import("./server/notifications/delivery");
+  startDeliveryWorker();
 }

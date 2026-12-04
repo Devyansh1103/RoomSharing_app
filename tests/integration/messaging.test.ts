@@ -689,12 +689,17 @@ describe("realtime delivery", () => {
       readAt: message.createdAt,
       reader: "other",
     });
-    expect(aEvents).toEqual([
+    // Phase 11 notification events share the stream; this test is about the messaging ones.
+    const messagingEvents = (events: RealtimeEvent[]) =>
+      events.filter((e) => "conversationId" in e);
+    expect(messagingEvents(aEvents)).toEqual([
       { type: "read", conversationId, readAt: message.createdAt, reader: "me" },
     ]);
+    // Phase 11: reading also read A's "new message" notification (A still has the unread match one).
+    expect(aEvents.at(-1)).toEqual({ type: "notifications-read", unread: 1 });
     // Reading again changes nothing and tells nobody.
     await read(a, conversationId, message.id);
-    expect(aEvents).toHaveLength(1);
+    expect(aEvents).toHaveLength(2);
     expect(cEvents).toEqual([]);
   });
 

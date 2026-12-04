@@ -1,5 +1,6 @@
 import {
   BedDouble,
+  Bell,
   CircleUserRound,
   ClipboardList,
   HeartHandshake,
@@ -65,6 +66,15 @@ export const navItems: NavItem[] = [
     icon: MessageCircle,
     group: "connect",
     mobileBar: true,
+  },
+  {
+    href: "/notifications",
+    label: "Notifications",
+    shortLabel: "Alerts",
+    icon: Bell,
+    group: "connect",
+    // On phones it's the bell in the top bar.
+    mobileBar: false,
   },
   {
     href: "/listings",

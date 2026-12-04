@@ -11,6 +11,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { AuthGate } from "@/features/auth/auth-gate";
 import { DemoSessionProvider } from "@/features/demo-session/demo-session";
 import { RealtimeProvider } from "@/features/messages/realtime-provider";
+import { NotificationToasts } from "@/features/notifications/notification-toasts";
 
 /**
  * Signed-in application shell.
@@ -22,6 +23,8 @@ import { RealtimeProvider } from "@/features/messages/realtime-provider";
  *
  * Phase 10: <RealtimeProvider> opens the signed-in user's live event stream (messages, read
  * receipts, typing) once for the whole app, after the session check.
+ *
+ * Phase 11: the same stream carries notifications; <NotificationToasts> pops up new ones.
  */
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
@@ -30,6 +33,9 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
         <AuthGate>
           <DemoSessionProvider>
             <RealtimeProvider>
+              <Suspense fallback={null}>
+                <NotificationToasts />
+              </Suspense>
               <div className="min-h-dvh md:flex">
                 <Suspense fallback={<NavigationFallback variant="side" />}>
                   <SideNavigation />

@@ -1,6 +1,7 @@
 "use client";
 
-import { CheckCircle2, Info, X } from "lucide-react";
+import { Bell, CheckCircle2, Info, X } from "lucide-react";
+import Link from "next/link";
 import {
   createContext,
   useCallback,
@@ -12,12 +13,14 @@ import {
 } from "react";
 import { cn } from "@/lib/cn";
 
-type ToastTone = "neutral" | "success";
+type ToastTone = "neutral" | "success" | "notification";
 
 export interface ToastOptions {
   title: string;
   description?: string;
   tone?: ToastTone;
+  /** A link to follow up (e.g. "View" on a live notification). Closes the toast. */
+  action?: { label: string; href: string };
 }
 
 interface ToastRecord extends ToastOptions {
@@ -73,6 +76,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 aria-hidden="true"
                 className="mt-0.5 size-5 shrink-0 text-primary-200"
               />
+            ) : toast.tone === "notification" ? (
+              <Bell aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary-200" />
             ) : (
               <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary-200" />
             )}
@@ -80,6 +85,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               <p className="text-body-sm font-semibold">{toast.title}</p>
               {toast.description && (
                 <p className="mt-0.5 text-caption text-primary-100">{toast.description}</p>
+              )}
+              {toast.action && (
+                <Link
+                  href={toast.action.href}
+                  onClick={() => dismiss(toast.id)}
+                  className="mt-1.5 inline-block rounded-sm text-caption font-semibold text-ink-inverse underline underline-offset-2 hover:no-underline focus-visible:outline-primary-200"
+                >
+                  {toast.action.label}
+                </Link>
               )}
             </div>
             <button

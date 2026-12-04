@@ -9,6 +9,7 @@ export const PROTECTED_PREFIXES = [
   "/matches",
   "/inquiries",
   "/messages",
+  "/notifications",
   "/listings",
   "/profile",
   "/settings",

@@ -11,8 +11,10 @@ import { Divider } from "@/components/ui/divider";
 import { Field } from "@/components/ui/field";
 import { Checkbox, RadioGroup, Select, Switch } from "@/components/ui/form-controls";
 import { useSession } from "@/features/auth/session-provider";
+import { NotificationSettings } from "@/features/notifications/notification-settings";
 import { formatDate } from "@/lib/format";
 import { userModeLabel } from "@/lib/labels";
+import type { NotificationSettingsView } from "@/lib/notifications/types";
 import type { UserMode, Visibility } from "@/types/domain";
 
 const sections = [
@@ -77,16 +79,15 @@ function SettingsSection({
   );
 }
 
-export function SettingsView() {
+export function SettingsView({
+  notificationSettings,
+}: {
+  /** Phase 11: real notification settings, read on the server. */
+  notificationSettings: NotificationSettingsView;
+}) {
   const [discoverable, setDiscoverable] = useState(true);
   const [showAge, setShowAge] = useState(true);
   const [defaultVisibility, setDefaultVisibility] = useState<Visibility>("matches");
-  const [notify, setNotify] = useState({
-    matches: true,
-    messages: true,
-    inquiries: true,
-    listings: true,
-  });
   const [modes, setModes] = useState<ReadonlySet<UserMode>>(
     () => new Set<UserMode>(["seeking_room", "seeking_flatmate"]),
   );
@@ -99,7 +100,8 @@ export function SettingsView() {
         description="Manage your account, privacy, notifications and safety."
       />
       <DemoNotice className="mt-4">
-        Controls respond so you can try them, but no setting is saved.
+        Notification settings are real and saved. The other controls respond so you can try them,
+        but aren&apos;t saved yet.
       </DemoNotice>
 
       <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-[12rem_minmax(0,1fr)]">
@@ -194,42 +196,9 @@ export function SettingsView() {
           <SettingsSection
             id="notifications"
             title="Notifications"
-            description="Notification previews never include message text or personal details by default."
+            description="Choose what we tell you about and how. Saved as soon as you change it."
           >
-            <fieldset className="space-y-4">
-              <legend className="mb-3 text-label font-semibold text-ink">In the app</legend>
-              <Switch
-                label="New matches"
-                checked={notify.matches}
-                onCheckedChange={(v) => setNotify({ ...notify, matches: v })}
-              />
-              <Switch
-                label="Messages"
-                checked={notify.messages}
-                onCheckedChange={(v) => setNotify({ ...notify, messages: v })}
-              />
-              <Switch
-                label="Replies to room inquiries"
-                checked={notify.inquiries}
-                onCheckedChange={(v) => setNotify({ ...notify, inquiries: v })}
-              />
-              <Switch
-                label="Listing status updates"
-                description="For example, when a listing is approved or needs changes."
-                checked={notify.listings}
-                onCheckedChange={(v) => setNotify({ ...notify, listings: v })}
-              />
-            </fieldset>
-            <Divider />
-            <fieldset className="space-y-3">
-              <legend className="mb-3 text-label font-semibold text-ink">Other channels</legend>
-              <Checkbox label="Email" description="Available in a later phase." disabled />
-              <Checkbox
-                label="Push notifications"
-                description="Available in a later phase."
-                disabled
-              />
-            </fieldset>
+            <NotificationSettings initial={notificationSettings} />
           </SettingsSection>
 
           <SettingsSection
@@ -316,7 +285,8 @@ export function SettingsView() {
 
           <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-end">
             <p className="text-caption text-ink-muted">
-              Settings can&apos;t be saved in this preview.
+              Notification settings save automatically. The rest can&apos;t be saved in this
+              preview.
             </p>
             <LaterPhaseButton feature="Saving settings">Save changes</LaterPhaseButton>
           </div>
